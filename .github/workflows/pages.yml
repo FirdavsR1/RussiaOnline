@@ -18,8 +18,10 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Отдельное окружение без привязки к main: публикуем именно текущую ветку.
+    # actions/deploy-pages допускает имя, отличное от github-pages.
     environment:
-      name: github-pages
+      name: pages-production
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
