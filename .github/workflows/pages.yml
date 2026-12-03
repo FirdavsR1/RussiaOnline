@@ -25,11 +25,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Pages включается один раз владельцем репозитория:
+      # Settings → Pages → Build and deployment → Source: GitHub Actions.
+      # GITHUB_TOKEN не может создать сам Pages-сайт (нужны права administration),
+      # но после этого шага спокойно публикует каждый следующий push.
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Prepare static site
         run: |
