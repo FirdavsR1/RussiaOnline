@@ -58,6 +58,12 @@ jobs:
         with:
           path: _site
 
+      # Pages иногда индексирует метаданные артефакта с задержкой.
+      # Пауза убирает ложную ошибку «No artifacts named github-pages».
+      - name: Wait for artifact metadata
+        if: steps.pages.outputs.enabled == 'true'
+        run: sleep 20
+
       - name: Deploy
         if: steps.pages.outputs.enabled == 'true'
         id: deployment
