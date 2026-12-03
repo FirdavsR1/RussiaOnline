@@ -25,23 +25,38 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Pages включается один раз владельцем репозитория:
-      # Settings → Pages → Build and deployment → Source: GitHub Actions.
-      # GITHUB_TOKEN не может создать сам Pages-сайт (нужны права administration),
-      # но после этого шага спокойно публикует каждый следующий push.
+      # GITHUB_TOKEN не может создать сам Pages-сайт: это операция administration.
+      # Владелец включает его один раз: Settings → Pages → Source: GitHub Actions.
+      - name: Check GitHub Pages
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --jq '.build_type' 2>/dev/null | grep -qx 'workflow'; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=GitHub Pages not enabled::Settings → Pages → Source: GitHub Actions"
+            printf '### GitHub Pages ещё не включён\n\nОткрой **Settings → Pages** и выбери **Source: GitHub Actions**. После этого перезапусти workflow — дальше публикация пойдёт автоматически.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Configure GitHub Pages
+        if: steps.pages.outputs.enabled == 'true'
         uses: actions/configure-pages@v5
 
       - name: Prepare static site
+        if: steps.pages.outputs.enabled == 'true'
         run: |
           mkdir _site
           cp index.html helpers.html leaders.html .nojekyll _site/
 
       - name: Upload artifact
+        if: steps.pages.outputs.enabled == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
       - name: Deploy
+        if: steps.pages.outputs.enabled == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
