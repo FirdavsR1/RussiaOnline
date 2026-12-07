@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Командная памятка · 1–2 lvl</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: #0d1420;
+      --panel-2: #111b2a;
+      --line: #213149;
+      --text: #edf4ff;
+      --muted: #94a6bd;
+      --blue: #83afff;
+      --cyan: #64dfca;
+      --amber: #ffc777;
+      --rose: #ff9eae;
+      --green: #91e7ad;
+      --shadow: 0 18px 55px rgba(0,0,0,.28);
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 8% -10%, rgba(77,117,190,.18), transparent 34rem),
+        radial-gradient(circle at 95% 4%, rgba(48,160,145,.09), transparent 28rem),
+        var(--bg);
+      color: var(--text);
+      font: 15px/1.58 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+    }
+    a { color: var(--blue); }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    .wrap { width: min(1220px, calc(100% - 36px)); margin: 0 auto; }
+    .hero { padding: 44px 0 24px; }
+    .eyebrow {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      color: var(--cyan); font-size: 12px; font-weight: 800; letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    .eyebrow::before { content: ""; width: 28px; height: 2px; background: currentColor; }
+    h1 { margin: 13px 0 10px; font-size: clamp(32px, 5vw, 57px); line-height: 1.05; letter-spacing: -.04em; }
+    .lead { max-width: 800px; margin: 0; color: var(--muted); font-size: 17px; }
+    .hero-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+    .pill, .soft-button {
+      display: inline-flex; align-items: center; gap: 8px; min-height: 36px;
+      border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px;
+      background: rgba(14,23,36,.78); color: var(--muted); font-size: 13px;
+    }
+    .soft-button { cursor: pointer; transition: .18s ease; }
+    .soft-button:hover { color: var(--text); border-color: #3b5476; transform: translateY(-1px); }
+    .privacy { border-color: rgba(255,199,119,.35); color: var(--amber); background: rgba(255,199,119,.06); }
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 24px 0 18px; }
+    .stat { background: linear-gradient(145deg, rgba(18,29,45,.94), rgba(11,18,29,.94)); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+    .stat b { display: block; font-size: 26px; line-height: 1.1; letter-spacing: -.03em; }
+    .stat span { color: var(--muted); font-size: 13px; }
+    .notice {
+      display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start;
+      padding: 15px 17px; border: 1px solid rgba(255,199,119,.27); border-radius: 15px;
+      background: rgba(255,199,119,.055); color: #e9d8bd; margin-bottom: 18px;
+    }
+    .notice strong { color: var(--amber); }
+    .toolbar { position: sticky; top: 0; z-index: 20; padding: 12px 0; background: rgba(7,11,18,.91); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(33,49,73,.8); }
+    .search-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+    .search-box { position: relative; }
+    .search-box svg { position: absolute; left: 15px; top: 50%; width: 19px; height: 19px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    #search { width: 100%; height: 48px; padding: 0 82px 0 45px; border-radius: 13px; border: 1px solid #2a3c56; background: #0e1725; color: var(--text); outline: none; }
+    #search:focus { border-color: #6597ed; box-shadow: 0 0 0 3px rgba(104,155,238,.13); }
+    #search::placeholder { color: #73869e; }
+    .key { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); border: 1px solid #344760; border-radius: 7px; padding: 1px 8px; color: var(--muted); font-size: 12px; }
+    .level-switch { display: flex; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: var(--panel); }
+    .level-switch button { border: 0; background: transparent; border-radius: 9px; padding: 7px 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+    .level-switch button.active { background: #203451; color: #fff; }
+    .filters { display: flex; gap: 8px; overflow-x: auto; padding: 11px 0 2px; scrollbar-width: thin; }
+    .chip { flex: 0 0 auto; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; padding: 6px 11px; cursor: pointer; font-size: 13px; }
+    .chip:hover { color: var(--text); }
+    .chip.active { color: #07130e; background: var(--cyan); border-color: var(--cyan); font-weight: 750; }
+    .quick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 10px; color: var(--muted); font-size: 12px; }
+    .quick button { border: 0; border-bottom: 1px dashed #4a5d74; background: none; padding: 0; color: #b4c5d9; cursor: pointer; }
+    .quick button:hover { color: var(--cyan); }
+    .result-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 12px; color: var(--muted); }
+    #resultCount { color: var(--text); font-weight: 700; }
+    .level-section { margin: 30px 0 40px; scroll-margin-top: 165px; }
+    .level-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; padding: 19px 0 14px; border-bottom: 1px solid var(--line); }
+    .level-head h2 { margin: 0; font-size: 25px; letter-spacing: -.025em; }
+    .level-head p { margin: 4px 0 0; color: var(--muted); }
+    .level-tag { border-radius: 10px; padding: 6px 11px; font-weight: 850; font-size: 13px; white-space: nowrap; }
+    .level-1 { color: #07150f; background: var(--green); }
+    .level-2 { color: #161005; background: var(--amber); }
+    .group { margin-top: 23px; }
+    .group-title { display: flex; align-items: center; gap: 10px; margin: 0 0 11px; color: #bfd0e4; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .09em; }
+    .group-title::after { content: ""; height: 1px; background: var(--line); flex: 1; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+    .card { min-width: 0; display: flex; flex-direction: column; gap: 11px; padding: 15px; border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(150deg, rgba(17,27,42,.96), rgba(11,18,29,.96)); transition: border-color .16s ease, transform .16s ease; }
+    .card:hover { border-color: #39516f; transform: translateY(-2px); }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .command { min-width: 0; overflow-wrap: anywhere; color: #d9e8ff; font: 750 16px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .mini-level { flex: 0 0 auto; border-radius: 6px; padding: 2px 6px; font-size: 10px; font-weight: 900; letter-spacing: .05em; }
+    .args { color: #b5c7dc; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+    .args::before { content: "Параметры: "; color: #6f849c; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    .desc { margin: 0; color: #d2dce9; flex: 1; }
+    .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; }
+    .origin { color: #6f849c; font-size: 11px; }
+    .copy { border: 1px solid #2b405c; background: #132136; border-radius: 8px; padding: 5px 9px; color: #b8d3f5; cursor: pointer; font-size: 12px; }
+    .copy:hover { border-color: #5683bf; color: white; }
+    .copy.done { color: var(--cyan); border-color: rgba(100,223,202,.5); }
+    .service { border-color: rgba(255,158,174,.26); }
+    .service .command { color: var(--rose); }
+    .service-key { display: block; color: #d893a1; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+    .empty { display: none; padding: 55px 20px; text-align: center; border: 1px dashed #31445e; border-radius: 18px; color: var(--muted); }
+    .empty b { display: block; color: var(--text); font-size: 20px; margin-bottom: 5px; }
+    .guide { margin: 44px 0; display: grid; gap: 13px; }
+    .guide-intro { margin-bottom: 5px; }
+    .guide-intro h2 { margin: 0 0 6px; font-size: 29px; letter-spacing: -.03em; }
+    .guide-intro p { margin: 0; color: var(--muted); }
+    details { border: 1px solid var(--line); border-radius: 16px; background: rgba(13,20,32,.88); overflow: hidden; }
+    summary { cursor: pointer; list-style: none; padding: 17px 54px 17px 19px; position: relative; font-weight: 780; font-size: 16px; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; position: absolute; right: 19px; top: 14px; color: var(--muted); font-size: 24px; font-weight: 400; }
+    details[open] summary::after { content: "−"; }
+    summary small { display: block; color: var(--muted); font-weight: 450; margin-top: 3px; }
+    .details-body { padding: 0 19px 19px; color: #c7d4e4; }
+    .details-body h3 { margin: 20px 0 8px; color: var(--text); font-size: 15px; }
+    .details-body p { margin: 8px 0; }
+    .details-body ul, .details-body ol { margin: 8px 0; padding-left: 22px; }
+    .details-body li { margin: 6px 0; }
+    .details-body code { color: #cfe1ff; background: #152237; border: 1px solid #263b56; border-radius: 5px; padding: 1px 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .callout { border-left: 3px solid var(--blue); background: rgba(131,175,255,.06); padding: 11px 13px; border-radius: 0 10px 10px 0; margin: 11px 0; }
+    .callout.warn { border-left-color: var(--amber); background: rgba(255,199,119,.055); }
+    .callout.danger { border-left-color: var(--rose); background: rgba(255,158,174,.055); }
+    .rule-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin-top: 12px; }
+    .rule { border: 1px solid var(--line); border-radius: 12px; padding: 13px; background: #0e1725; }
+    .rule b { display: block; margin-bottom: 4px; color: #e6efff; }
+    .sum-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+    .sum-table th, .sum-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .sum-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .07em; }
+    .sources { color: var(--muted); font-size: 13px; }
+    .sources li { margin: 8px 0; }
+    footer { border-top: 1px solid var(--line); padding: 24px 0 42px; color: var(--muted); font-size: 13px; }
+    .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translate(-50%, 15px); background: #e7fff8; color: #092219; padding: 10px 16px; border-radius: 999px; font-weight: 750; opacity: 0; pointer-events: none; transition: .2s ease; box-shadow: var(--shadow); }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    @media (max-width: 980px) { .grid { grid-template-columns: repeat(2, minmax(0,1fr)); } .stats { grid-template-columns: repeat(2,1fr); } }
+    @media (max-width: 680px) {
+      .wrap { width: min(100% - 22px, 1220px); }
+      .hero { padding-top: 29px; }
+      .search-row { grid-template-columns: 1fr; }
+      .level-switch { justify-content: stretch; }
+      .level-switch button { flex: 1; }
+      .grid, .rule-grid { grid-template-columns: 1fr; }
+      .toolbar { top: 0; }
+      .level-head { align-items: start; }
+      .level-head h2 { font-size: 21px; }
+      .stats { gap: 8px; }
+      .stat { padding: 13px; }
+      .stat b { font-size: 22px; }
+      .key { display: none; }
+      #search { padding-right: 16px; }
+      .sum-table { display: block; overflow-x: auto; }
+    }
+    @media print {
+      :root { --text: #111; --muted: #444; --line: #bbb; --panel: #fff; }
+      body { background: white; color: #111; font-size: 11px; }
+      .toolbar, .hero-actions, .copy, .quick, .notice { display: none !important; }
+      .wrap { width: 100%; }
+      .hero { padding: 0 0 14px; }
+      .grid { grid-template-columns: repeat(2, 1fr); }
+      .card, details, .stat { box-shadow: none; break-inside: avoid; background: white; }
+      .command, .desc, .args, .level-head h2, .group-title, .guide-intro h2 { color: #111; }
+      details { display: block; }
+      .details-body { display: block; }
+      a { color: #111; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">Admin field guide · 01—02 lvl</div>
+      <h1>Командная памятка</h1>
+      <p class="lead">Команды 1–2 уровней, быстрый поиск по синтаксису и ситуации, рабочие правила для репортов и напоминания по наказаниям.</p>
+      <div class="hero-actions">
+        <span class="pill privacy">⌁ Секретный адрес · не для публикации</span>
+        <span class="pill">73 команды</span>
+        <span class="pill">Обновлено 07.12.2026</span>
+        <button class="soft-button" id="printButton" type="button">Печать / PDF</button>
+      </div>
+      <div class="stats" aria-label="Состав справочника">
+        <div class="stat"><b>73</b><span>команды в списке</span></div>
+        <div class="stat"><b>22</b><span>доступны на 1 lvl</span></div>
+        <div class="stat"><b>51</b><span>доступны на 2 lvl</span></div>
+        <div class="stat"><b>5</b><span>служебных названий без описания</span></div>
+      </div>
+      <div class="notice">
+        <span aria-hidden="true">⚠</span>
+        <div><strong>Это публичная страница с секретным адресом, а не авторизация.</strong> Любой, кто узнает ссылку, сможет её открыть. Не отправляйте адрес в общие чаты, не добавляйте страницу в закладки на чужих устройствах и не публикуйте её в навигации. Поисковые системы получили запрет на индексацию.</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="wrap">
+      <div class="search-row">
+        <label class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Команда, параметр или ситуация: /mute, staticId, телепорт, слежка…" aria-label="Поиск по командам">
+          <span class="key">Ctrl K</span>
+        </label>
+        <div class="level-switch" role="group" aria-label="Фильтр по уровню">
+          <button type="button" class="active" data-level="all">Все</button>
+          <button type="button" data-level="1">1 lvl</button>
+          <button type="button" data-level="2">2 lvl</button>
+        </div>
+      </div>
+      <div class="filters" id="categoryFilters" role="group" aria-label="Фильтр по назначению"></div>
+      <div class="quick">
+        <span>Быстро:</span>
+        <button type="button" data-query="телепорт">телепорт</button>
+        <button type="button" data-query="мут">мут</button>
+        <button type="button" data-query="деморган">деморган</button>
+        <button type="button" data-query="слежка">слежка</button>
+        <button type="button" data-query="esp">ESP</button>
+        <button type="button" data-query="семья">семья</button>
+        <button type="button" data-query="id">ID</button>
+        <button type="button" data-query="античит">античит</button>
+        <button type="button" id="resetSearch">сбросить</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <div class="result-line">
+      <span id="resultCount" aria-live="polite">73 команды</span>
+      <span>Нажатие на «Копировать» копирует команду и параметры</span>
+    </div>
+    <div id="content"></div>
+    <div class="empty" id="empty">
+      <b>Ничего не найдено</b>
+      Попробуйте короче: <code>/ajail</code>, <code>staticId</code>, <code>машина</code>, <code>мут</code> или <code>телепорт</code>.
+    </div>
+
+    <section class="guide" aria-labelledby="guideTitle">
+      <div class="guide-intro">
+        <h2 id="guideTitle">Рабочие правила рядом с командами</h2>
+        <p>Короткая выжимка из Admin FAQ и переданной Discord-памятки. Это не замена внутреннему регламенту: спорную ситуацию уточняйте у старшей администрации.</p>
+      </div>
+
+      <details open>
+        <summary>Репорты: порядок, общение и закрытие<small>Главное для ежедневной работы хэлпера</small></summary>
+        <div class="details-body">
+          <div class="rule-grid">
+            <div class="rule"><b>1. Начните с приветствия</b>«Приветствую.», «Здравствуйте.», «Приветствую, сейчас займусь вашим обращением.» Первое сообщение отправляйте быстро — после него время первого ответа уже не растёт.</div>
+            <div class="rule"><b>2. Пишите на «вы»</b>С заглавной буквы, с точками и вопросительными знаками. Без сарказма, иронии, оскорблений, смайликов, мата и цитирования запрещённых слов.</div>
+            <div class="rule"><b>3. Не выбирайте удобные</b>Репорты берутся сверху вниз. Сначала заберите информационные, ответьте на приветствия, затем разберите самый старый ситуативный. Репорт-жалобы — после остальных.</div>
+            <div class="rule"><b>4. Не закрывайте сразу</b>FAQ: минимум через минуту после решения. Discord-памятка: обычно 1,5–2 минуты. Можно спросить, остались ли вопросы; если игрок прямо разрешил закрыть — закрывайте сразу.</div>
+            <div class="rule"><b>5. Объясняйте функционал</b>Новичку недостаточно фразы «узнайте РП путём». Если не знаете ответа — уточните у коллег или старшей администрации, затем вернитесь в репорт.</div>
+            <div class="rule"><b>6. Проверяйте жёлтые репорты</b>Если администратор крашнулся и отписал «не брать» — брать нельзя. Проверьте <code>kutuza-chat</code> и <code>admin-discord</code>. Без отписки репорт можно взять.</div>
+            <div class="rule"><b>7. Не кикайте за малейшую помеху</b>Сначала разберитесь, действительно ли игрок мешает работе. Задача администратора — помочь и разобраться, а не наказывать по формальному поводу.</div>
+            <div class="rule"><b>8. Друзья остаются вне админки</b>Одинаковые правила для друзей, знакомых, медиа и обычных игроков. Нельзя просить удалить жалобу, обсуждать админскую информацию или помогать «своим».</div>
+          </div>
+          <div class="callout"><b>Скип репортов.</b> Для администраторов: первый скип — 1 штрафной балл, следующий — 2 и далее по нарастающей. По переданной памятке, на хэлперов это ограничение пока не распространяется: им можно брать любые обращения.</div>
+          <div class="callout warn"><b>Государственные волны.</b> Каждую нужно дочитать полностью. Кулдаун 15 минут действует на всю фракцию и между разными фракциями, а не только на одного игрока. За одобрение «наотмашь» предусмотрены штрафные баллы.</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>Наказания: выдача, причины и снятие<small>Статик, откат, наручники, суммирование и амнистия</small></summary>
+        <div class="details-body">
+          <ul>
+            <li><b>Смотрите на static ID.</b> Все наказания выдаются и снимаются по статику, а не по динамическому ID.</li>
+            <li><b>Перед warn/ban в задержании снимите наручники.</b> Используйте <code>/auncuff</code>, если есть доступ, либо попросите другого администратора в админ-чат.</li>
+            <li><b>Сохраняйте видео.</b> Запись должна показывать HUD, статики и весь контекст. Храните ролик 48 часов с момента выдачи наказания.</li>
+            <li><b>Причина — без самодеятельности.</b> Короткие причины: <code>DM</code>, <code>DB</code>, <code>NRD</code>, <code>PG</code>, <code>OOC in IC</code>. Длинные — пунктом и расшифровкой, например <code>1.18 правил государственных организаций</code>.</li>
+            <li><b>Если нарушение было более 5 минут назад,</b> укажите время нарушения: <code>/ajail 30245 15 NRD (ранее 15:03)</code>.</li>
+            <li><b>Нет доступа к команде?</b> Отправьте её в канал <code>выдача-наказаний</code> и добавьте <code>by ваш_ник</code>. Для <code>/unban</code> дополнительно тегается роль старшего администратора.</li>
+          </ul>
+          <div class="callout warn"><b>Предупреждение через /asms.</b> Уместно при громких звуках/Soundpad в ЗЗ и при нарушении дресс-кода, которое можно сразу устранить. Пример: <code>/asms ID Приветствую, вы нарушаете пункт правил NRD. Если вы не прекратите, я вынужден буду выдать наказание.</code> После уже завершённых DM, DB, TK, SK наказание выдаётся сразу.</div>
+          <h3>Суммирование по FAQ и Discord-памятке</h3>
+          <table class="sum-table">
+            <thead><tr><th>Связка</th><th>Как поступать</th></tr></thead>
+            <tbody>
+              <tr><td>gunban + demorgan до 60 минут</td><td>warn</td></tr>
+              <tr><td>gunban + demorgan от 60 минут</td><td>ban на 2 дня</td></tr>
+              <tr><td>warn + demorgan</td><td>ban на 2 дня; каждый следующий пункт с деморганом — ещё +1 день</td></tr>
+              <tr><td>DM + NRD / PG / DB / NRP</td><td>минимум 2 дня бана, а не warn</td></tr>
+              <tr><td>ban + demorgan</td><td>ban и +1 день за каждое нарушение на demorgan</td></tr>
+              <tr><td>ban + gunban</td><td>ban и +1 день за каждое нарушение на gunban</td></tr>
+              <tr><td>ban + ban, hardban + ban, hardban + hardban</td><td>сложить дни</td></tr>
+              <tr><td>demorgan + demorgan больше 100 минут</td><td>обычно ban на 2–3 дня; исключение DM — до 140 минут</td></tr>
+            </tbody>
+          </table>
+          <p>Mute отдельно не складывается с банами. Меру выбирайте по тяжести ситуации: ни минималка за грубое нарушение, ни максимальный срок за мелочь. По новым игрокам и медиа наказание сокращается в 2 раза; специально выдавать им двойной срок нельзя.</p>
+          <h3>Снятие, ребан и амнистия</h3>
+          <ul>
+            <li>Повторная выдача <code>/ajail</code>, <code>/gunban</code> и <code>/mute</code> суммируется автоматически. Новый ban поверх старого нельзя — нужен ребан: <code>/unban static reban by nickname</code>, затем новый срок с учётом остатка и всеми причинами.</li>
+            <li>Hardban перекрывает ban. При перевыдаче, амнистии или ребане отправляйте обе команды в канал выдачи одним сообщением.</li>
+            <li>Амнистировать можно только своё наказание. Нельзя амнистировать ban/hardban, DM и gunban. Снимается 1/3 исходного срока через полное снятие и перевыдачу.</li>
+            <li>Пример: <code>/unjail 30245 Амнистия by nickname</code>, затем <code>/ajail 30245 10 Амнистия by nickname</code> для исходных 15 минут.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details>
+        <summary>Типовые просьбы игроков<small>Баги, вылеты, смена ника, транспорт, лечение</small></summary>
+        <div class="details-body">
+          <div class="rule-grid">
+            <div class="rule"><b>«Я оказался здесь багом»</b>Если баг неизвестный, попросите видеофиксацию в репорт. Только после подтверждения помогайте. Аналогично с просьбами убить, реснуть или удалить машину.</div>
+            <div class="rule"><b>«Вылетел в наручниках»</b>Проверьте <code>admin-log</code>/<code>/ajailcheck</code> и откат. Без видео не выпускайте; при Time Out или сомнительной записи уточните у опытных администраторов.</div>
+            <div class="rule"><b>«Сменил никнейм»</b>Проверьте <code>/ajailcheck staticId</code>. Если остаток больше 720 минут (360 для новичков/медиа), найдите другие наказания, снимите 720 и перевыдайте остаток с прежней причиной и <code>by</code> выдавшего админа.</div>
+            <div class="rule"><b>Лечение и реанимация</b>Не лечим и не поднимаем игроков — на сервере есть EMS. Исключения по вакцинам описаны в FAQ; при смерти из-за подтверждённого бага нужно видео.</div>
+            <div class="rule"><b>Транспорт</b>Не телепортируем машину, если игрок сам её утопил, взорвал или оставил без топлива. Застрявшему можно помочь точечным телепортом. Двигатель можно завести до сервиса после проверки владения.</div>
+            <div class="rule"><b>Багажники и матовозки</b>Не открываем багажники и матовозки на поставках. Не увольняем из фракции, кроме случая отсутствия лидера.</div>
+            <div class="rule"><b>«Трап / бот»</b>Проверку на половую принадлежность по голосу не проводим. По просьбе «проверьте динамик на трап» просто следите. По подозрению на бота — <code>/spec</code>, <code>/asms</code> и проверка реакции.</div>
+            <div class="rule"><b>Оружие в зелёной зоне</b>Само ношение пресекают госструктуры. Прицеливание и требования — криминальные действия. Беспорядочная стрельба с тайзера = NRP-поведение.</div>
+          </div>
+          <h3>Функции игроков</h3>
+          <ul>
+            <li><b>«Я без звука»</b> — технические проблемы со звуком: наушники, колонки, системный сбой.</li>
+            <li><b>«Я не слышу»</b> — для игроков с ограниченными возможностями; такие игроки либо не говорят, либо говорят с явным дефектом речи.</li>
+            <li><b>«Без микрофона»</b> — игрок слышит, но не может говорить.</li>
+            <li>По переданной Discord-памятке, намеренное использование «Я не слышу» — 30 дней за злоупотребление функционалом.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details>
+        <summary>Лидеры, медиа, спек и осторожный функционал<small>Когда вмешательство отличается от обычного</small></summary>
+        <div class="details-body">
+          <ul>
+            <li><b>Лидер фракции</b> отмечен зелёным в ESP. Demorgan/mute/gunban можно выдать в игре; при нарушении на ban/hardban сделайте откат и передайте кураторам фракции.</li>
+            <li><b>Медиа-партнёр</b> отмечен красным. Через <code>/admins</code> проверьте PR-ассистентов и командой <code>/asms</code> или <code>/a</code> уточните, за кем они следят. Если медиа закреплён за PR — не вмешивайтесь.</li>
+            <li><code>/chide</code> полностью скрывает модельку и доступен со 2 lvl. Для проверки на читы нужна уверенность; при подозрении без 100% доказательства запишите видео и отправьте форму «Пожаловаться на читера».</li>
+            <li><code>/spec</code> прикрепляет к игроку. Не используйте слежку для друзей, «просто посмотреть» или регулярного наблюдения без репорта.</li>
+            <li><code>/gm</code>, <code>/finv</code>, <code>/gzdebug</code>, сервисные и семейные команды влияют на игровой процесс. Не экспериментируйте возле игроков и не используйте функционал в личных интересах.</li>
+          </ul>
+          <div class="callout danger"><b>Строго запрещено:</b> карманство, слив откатов/логов/админских чатов, фриковство, игра на твинках и других RP-проектах, семейные Discord-серверы проекта, оскорбления игроков и администраторов. Большинство таких случаев заканчивается снятием.</div>
+        </div>
+      </details>
+
+      <details>
+        <summary>Источники и служебные пометки<small>Что взято из таблицы, FAQ и Discord</small></summary>
+        <div class="details-body sources">
+          <ul>
+            <li><b>Команды и параметры 1–2 lvl:</b> скриншоты раздела «Команды сервера» админ-сайта, переданные пользователем. Названия <code>serverCommands.commands.*</code> сохранены там, где русское описание не передано.</li>
+            <li><b>Admin FAQ:</b> <a href="https://docs.google.com/document/d/1VlS53bqRdhcwA0K6vLSorasZqHYDfWyLJe1XH5Slzyw/edit" rel="noreferrer noopener">Google Doc</a> — телепорты <code>/tp</code>, <code>/gh</code>, <code>/spec</code>, предупреждения <code>/asms</code>, наказания, репорты, лидеры и медиа.</li>
+            <li><b>Официальные правила:</b> <a href="https://forum.russia.online/" rel="noreferrer noopener">forum.russia.online</a>. Перед применением наказания сверяйте актуальную редакцию.</li>
+            <li><b>Discord-памятка:</b> текст передан пользователем 07.12.2026; внутренние рекомендации и формулировки сохранены отдельно от общедоступных правил.</li>
+          </ul>
+          <p>Если доступность команды или её синтаксис отличается на конкретном сервере, ориентируйтесь на подсказку в игре и актуальный внутренний регламент. Не выдумывайте назначение команд, у которых на странице стоит служебное название <code>serverCommands.commands.*</code>.</p>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">Командная памятка · автономная страница без переходов на другие памятки · 07.12.2026</div>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite">Скопировано</div>
+
+  <script>
+    const categories = {
+      teleport: { label: "Телепортация и перемещение", aliases: "тп телепорт goto gps метка координаты дом банкомат дименшен" },
+      vehicle: { label: "Транспорт", aliases: "машина авто тс транспорт скорость багажник" },
+      chat: { label: "Связь и админ-чат", aliases: "чат сообщение админ связь" },
+      info: { label: "Игроки, ID, ESP и мир", aliases: "игрок ид id esp информация ник объект семья" },
+      moderation: { label: "Модерация и наказания", aliases: "наказание кик мут бан варн деморган jail ганбан слежка спек невидимость" },
+      family: { label: "Семейные таймеры", aliases: "семья семейный таймер famtimer" },
+      service: { label: "Служебные и особые", aliases: "служебная service сервер античит читы" }
+    };
+
+    // Источник: переданные пользователем скриншоты команд 1–2 lvl.
+    // a — аргументы, l — уровень, g — раздел, k — служебный ключ без перевода.
+    const commands = [
+      { c:"/gh", a:"playerId", d:"Телепортирует игрока к себе", l:1, g:"teleport", t:"притянуть gethere" },
+      { c:"/getcar", a:"carId", d:"Телепортирует автомобиль к себе", l:1, g:"vehicle", t:"машина тп" },
+      { c:"/mtp", a:"", d:"Телепорт к установленной метке на карте", l:1, g:"teleport", t:"метка map" },
+      { c:"/delveh", a:"vehicleId", d:"Удаляет автомобиль по ID либо ближайший", l:1, g:"vehicle", t:"удалить машину" },
+      { c:"/toggleachat", a:"", d:"Отключение/включение админ-чата", l:1, g:"chat" },
+      { c:"/a", a:"text", d:"Сообщение в админ-чат", l:1, g:"chat", t:"а чат" },
+      { c:"/asms", a:"playerId, text", d:"Сообщение игроку", l:1, g:"chat", t:"лс личное сообщение" },
+      { c:"/dl", a:"", d:"Вкл/выкл информации об авто", l:1, g:"vehicle", t:"данные транспорт" },
+      { c:"/objdl", a:"", d:"Вкл/выкл информации об объектах", l:1, g:"info", t:"объекты" },
+      { c:"/gzdebug", a:"", d:"Включить отрисовку полигонов зелёных зон", l:1, g:"info", t:"green zone debug" },
+      { c:"/gm", a:"", d:"Режим бога", l:1, g:"moderation", t:"godmode бессмертие" },
+      { c:"/players", a:"", d:"Список игроков", l:1, g:"info", t:"онлайн список" },
+      { c:"/gs", a:"Id", d:"Получить статичный ID из динамичного", l:1, g:"info", t:"static id статик" },
+      { c:"/gid", a:"staticId", d:"Получить ID из статичного", l:1, g:"info", t:"динамик id" },
+      { c:"/id", a:"id", d:"Получить ник игрока по ID или получить ID игрока по нику", l:1, g:"info", t:"ник id" },
+      { c:"/admins", a:"", d:"Список админов онлайн", l:1, g:"info", t:"администраторы состав" },
+      { c:"/coloresp2", a:"staticId, hexColor", d:"Установить кастомный цвет ника для ESP2", l:1, g:"info", t:"цвет esp" },
+      { c:"/cesp", a:"", d:"Включить семейный ESP", l:1, g:"info", t:"семья esp" },
+      { c:"/cespcolor", a:"familyId, colorInput", d:"Установить цвет ESP для семьи", l:1, g:"info", t:"семья цвет esp" },
+      { c:"/cespclear", a:"familyId", d:"Сбросить цвет ESP для семьи", l:1, g:"info", t:"семья сброс esp" },
+      { c:"/createfamily", a:"", d:"Открыть меню создания семьи", l:1, g:"family", t:"создать семья" },
+      { c:"/advtoggle", a:"toggle", d:"Вкл/выкл отображения объявлений Weazel", l:1, g:"chat", t:"визл объявления" },
+      { c:"/esp", a:"number", d:"Включить ЕСП: 2 — login, staticId, HP; 3 — обычный ESP без speed", l:2, g:"info", t:"есп wallhack" },
+      { c:"/tpcar", a:"carId", d:"ТП к машине", l:2, g:"teleport", t:"телепорт авто" },
+      { c:"/incar", a:"carId, seat", d:"Сесть в ТС (моментально)", l:2, g:"vehicle", t:"сесть машина" },
+      { c:"/goto", a:"playerId", d:"Телепортироваться к игроку", l:2, g:"teleport", t:"тп к игроку" },
+      { c:"/gtp", a:"", d:"ТП по GPS-метке", l:2, g:"teleport", t:"gps гпс метка" },
+      { c:"/rmtp", a:"radius", d:"Телепорт игроков в радиусе к установленной администратором фиолетовой метке", l:2, g:"teleport", t:"радиус метка все игроки" },
+      { c:"/aveh", a:"", d:"Завести ближайшую машину", l:2, g:"vehicle", t:"двигатель завести" },
+      { c:"/kick", a:"staticId, reason", d:"Кикнуть игрока", l:2, g:"moderation", t:"кик disconnect" },
+      { c:"/skick", a:"staticId, reason", d:"Тихо кикнуть игрока", l:2, g:"moderation", t:"тихий кик" },
+      { c:"/mute", a:"staticId, minutes, reason", d:"Мут игрока", l:2, g:"moderation", t:"мут чат" },
+      { c:"/unmute", a:"staticId, reason", d:"Размутить игрока", l:2, g:"moderation", t:"снять мут" },
+      { c:"/fhp", a:"playerId, hp", d:"Установить HP игроку", l:2, g:"moderation", t:"здоровье хп sethp" },
+      { c:"/finv", a:"", d:"Сделать себя невидимым", l:2, g:"moderation", t:"инвиз невидимость" },
+      { c:"/chide", a:"", d:"Инвиз от читеров", l:2, g:"moderation", t:"скрытность читхантер античит читы" },
+      { c:"/spec", a:"playerId", d:"Зайти в режим слежки за игроком", l:2, g:"moderation", t:"спек слежка наблюдение" },
+      { c:"/specoff", a:"", d:"Выйти из слежки", l:2, g:"moderation", t:"выйти спек" },
+      { c:"/ajail", a:"staticId, minutes, reason", d:"Посадить игрока в деморган", l:2, g:"moderation", t:"деморган тюрьма jail" },
+      { c:"/tph", a:"houseId", d:"Телепортироваться к дому", l:2, g:"teleport", t:"дом" },
+      { c:"/tpatm", a:"atmId", d:"Телепортироваться к банкомату", l:2, g:"teleport", t:"банкомат atm" },
+      { c:"/tp", a:"posX, posY, posZ", d:"Телепортироваться по координатам", l:2, g:"teleport", t:"координаты xyz" },
+      { c:"/setdim", a:"playerId, dimension", d:"Установить игроку виртуальный мир", l:2, g:"teleport", t:"дименшен виртуальный мир" },
+      { c:"/rsetdim", a:"radius, dimension", d:"Установить дименшен игрокам в радиусе", l:2, g:"teleport", t:"радиус дименшен" },
+      { c:"/rescue", a:"playerId", d:"Реанимировать игрока", l:2, g:"moderation", t:"реанимация поднять" },
+      { c:"/pulltrunk", a:"id", d:"Вытащить игрока из багажника", l:2, g:"vehicle", t:"багажник" },
+      { c:"/near", a:"radius", d:"Получить ID игроков в радиусе", l:2, g:"info", t:"ближайшие радиус id" },
+      { c:"/mediaonline", a:"", d:"Список медиа-игроков, находящихся в онлайне", l:2, g:"info", t:"медиа партнеры онлайн" },
+      { c:"/showcheats", a:"", d:"Включать или отключать отображение читов", l:2, g:"info", t:"читы читхантер античит" },
+      { c:"/eject", a:"id", d:"Выкинуть игрока из авто", l:2, g:"vehicle", t:"вытащить машина" },
+      { c:"/lastdriver", a:"vehicleId", d:"Узнать статик последнего водителя", l:2, g:"vehicle", t:"водитель статик" },
+      { c:"/mutecheck", a:"staticId", d:"Проверить, сколько времени осталось в муте", l:2, g:"moderation", t:"проверка мут" },
+      { c:"/delobj", a:"", d:"Удалить ближайший объект (барбекю, кальян и т.д.)", l:2, g:"info", t:"объект удалить" },
+      { c:"/ajailcheck", a:"staticId", d:"Проверить, сколько времени осталось в тюрьме", l:2, g:"moderation", t:"деморган проверка ник" },
+      { c:"/bancheck", a:"staticId", d:"Проверить, сколько времени осталось в бане", l:2, g:"moderation", t:"бан проверка" },
+      { c:"/warncheck", a:"staticId", d:"Проверить предупреждения игрока", l:2, g:"moderation", t:"варн предупреждения" },
+      { c:"/removesnowman", a:"", d:"", l:2, g:"service", k:"serverCommands.commands.removesnowman" },
+      { c:"/yankton", a:"", d:"", l:2, g:"service", k:"serverCommands.commands.yankton" },
+      { c:"/gunban", a:"staticId, time, reason", d:"Заблокировать игроку доступ к оружию", l:2, g:"moderation", t:"ганбан оружие" },
+      { c:"/gunbancheck", a:"staticId", d:"Проверить, сколько времени осталось в ганбане", l:2, g:"moderation", t:"ганбан проверка" },
+      { c:"/kickgg", a:"id", d:"Кикнуть игрока с ГГ", l:2, g:"moderation", t:"кик гг" },
+      { c:"/spectate", a:"targetPlayerId", d:"", l:2, g:"service", k:"serverCommands.commands.spectate", t:"слежка спек" },
+      { c:"/spectateoff", a:"", d:"", l:2, g:"service", k:"serverCommands.commands.spectateoff", t:"выйти слежка" },
+      { c:"/checkgban", a:"staticId", d:"", l:2, g:"service", k:"serverCommands.commands.checkgban", t:"проверка gban античит" },
+      { c:"/lastac", a:"", d:"Последние античит-тревоги", l:2, g:"service", t:"античит тревоги ac" },
+      { c:"/startfamtimer", a:"adminId, radius, time", d:"Запустить семейный таймер", l:2, g:"family", t:"старт таймер" },
+      { c:"/stopfamtimer", a:"timerId", d:"Остановить семейный таймер", l:2, g:"family", t:"стоп таймер" },
+      { c:"/continuefamtimer", a:"timerId", d:"Продолжить семейный таймер", l:2, g:"family", t:"продолжить таймер" },
+      { c:"/deletefamtimer", a:"timerId", d:"Удалить семейный таймер", l:2, g:"family", t:"удалить таймер" },
+      { c:"/listfamtimers", a:"familyId", d:"Список семейных таймеров", l:2, g:"family", t:"список таймеры" },
+      { c:"/clearallfamtimer", a:"familyId", d:"Удалить все семейные таймеры", l:2, g:"family", t:"очистить все таймеры" },
+      { c:"/speedlimit", a:"staticId, speed, minutes, reason", d:"Ограничить скорость транспорта игрока", l:2, g:"vehicle", t:"спид лимит скорость" },
+      { c:"/unspeedlimit", a:"staticId, reason", d:"Снять ограничение скорости с игрока", l:2, g:"vehicle", t:"снять скорость лимит" }
+    ];
+
+    const levelNames = { 1: "1 lvl · базовый доступ", 2: "2 lvl · расширенный доступ" };
+    const categorySearch = {
+      teleport: "тп телепорт перемещение",
+      vehicle: "машина авто автомобиль тс транспорт",
+      chat: "чат сообщение связь",
+      info: "",
+      moderation: "наказание модерация",
+      family: "семья семейный",
+      service: "античит служебная"
+    };
+    const state = { level: "all", category: "all", query: "" };
+    const content = document.getElementById("content");
+    const empty = document.getElementById("empty");
+    const resultCount = document.getElementById("resultCount");
+    const search = document.getElementById("search");
+    const filters = document.getElementById("categoryFilters");
+    const toast = document.getElementById("toast");
+    let toastTimer;
+
+    function normalize(value) {
+      return String(value || "").toLowerCase().replace(/ё/g, "е")
+        .replace(/[\/_.,()\[\]{}'"`:-]+/g, " ").replace(/\s+/g, " ").trim();
+    }
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+    }
+    function plural(n, one, few, many) {
+      const mod10 = n % 10, mod100 = n % 100;
+      if (mod10 === 1 && mod100 !== 11) return one;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+      return many;
+    }
+    function commandText(item) {
+      return item.a ? `${item.c} ${item.a}` : item.c;
+    }
+    function matches(item) {
+      if (state.level !== "all" && item.l !== Number(state.level)) return false;
+      if (state.category !== "all" && item.g !== state.category) return false;
+      const q = normalize(state.query);
+      if (!q) return true;
+      const haystack = normalize([
+        item.c, item.a, item.d, item.k || "", item.t || "",
+        categorySearch[item.g], `${item.l} lvl`
+      ].join(" "));
+      return q.split(" ").every(word => haystack.includes(word));
+    }
+    function card(item) {
+      const index = commands.indexOf(item);
+      const service = Boolean(item.k);
+      return `<article class="card${service ? " service" : ""}">
+        <div class="card-top">
+          <code class="command">${esc(item.c)}</code>
+          <span class="mini-level level-${item.l}">${item.l} LVL</span>
+        </div>
+        <div class="args">${esc(item.a || "без параметров")}</div>
+        ${service
+          ? `<div><span class="service-key">${esc(item.k)}</span><p class="desc">Описание не передано — назначение не выдумываем.</p></div>`
+          : `<p class="desc">${esc(item.d)}</p>`}
+        <div class="card-foot">
+          <span class="origin">${esc(categories[item.g].label)}</span>
+          <button class="copy" type="button" data-copy="${index}" aria-label="Скопировать ${esc(commandText(item))}">Копировать</button>
+        </div>
+      </article>`;
+    }
+    function render() {
+      const visible = commands.filter(matches);
+      resultCount.textContent = `${visible.length} ${plural(visible.length, "команда", "команды", "команд")}`;
+      empty.style.display = visible.length ? "none" : "block";
+      let html = "";
+      for (const level of [1,2]) {
+        const levelItems = visible.filter(item => item.l === level);
+        if (!levelItems.length) continue;
+        const groups = [...new Set(levelItems.map(item => item.g))];
+        html += `<section class="level-section">
+          <div class="level-head"><div><h2>${levelNames[level]}</h2><p>${levelItems.length} ${plural(levelItems.length,"команда","команды","команд")} в текущей выдаче</p></div><span class="level-tag level-${level}">${level} LVL</span></div>
+          ${groups.map(group => `<section class="group"><h3 class="group-title">${esc(categories[group].label)}</h3><div class="grid">${levelItems.filter(item => item.g === group).map(card).join("")}</div></section>`).join("")}
+        </section>`;
+      }
+      content.innerHTML = html;
+    }
+    function setCategoryButtons() {
+      const entries = [["all", "Все разделы"], ...Object.entries(categories).map(([key, value]) => [key, value.label])];
+      filters.innerHTML = entries.map(([key, label]) => `<button class="chip${state.category === key ? " active" : ""}" type="button" data-category="${key}">${esc(label)}</button>`).join("");
+    }
+    function reset() {
+      state.query = ""; state.level = "all"; state.category = "all";
+      search.value = "";
+      document.querySelectorAll("[data-level]").forEach(button => button.classList.toggle("active", button.dataset.level === "all"));
+      setCategoryButtons(); render(); search.focus();
+    }
+    function showToast(text) {
+      toast.textContent = text;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+    }
+    async function copyText(text, button) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+        else {
+          const area = document.createElement("textarea");
+          area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+          document.body.appendChild(area); area.select();
+          document.execCommand("copy"); area.remove();
+        }
+        button.classList.add("done"); button.textContent = "Скопировано";
+        showToast(text);
+        setTimeout(() => { button.classList.remove("done"); button.textContent = "Копировать"; }, 1700);
+      } catch (_) {
+        showToast("Не удалось скопировать");
+      }
+    }
+
+    search.addEventListener("input", () => { state.query = search.value; render(); });
+    document.querySelectorAll("[data-level]").forEach(button => button.addEventListener("click", () => {
+      state.level = button.dataset.level;
+      document.querySelectorAll("[data-level]").forEach(other => other.classList.toggle("active", other === button));
+      render();
+    }));
+    filters.addEventListener("click", event => {
+      const button = event.target.closest("[data-category]");
+      if (!button) return;
+      state.category = button.dataset.category;
+      setCategoryButtons(); render();
+    });
+    document.querySelectorAll("[data-query]").forEach(button => button.addEventListener("click", () => {
+      state.query = button.dataset.query; search.value = state.query; state.category = "all";
+      setCategoryButtons(); render(); search.focus();
+    }));
+    document.getElementById("resetSearch").addEventListener("click", reset);
+    document.getElementById("printButton").addEventListener("click", () => window.print());
+    content.addEventListener("click", event => {
+      const button = event.target.closest("[data-copy]");
+      if (button) copyText(commandText(commands[Number(button.dataset.copy)]), button);
+    });
+    document.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault(); search.focus(); search.select();
+      }
+      if (event.key === "Escape" && document.activeElement === search) {
+        search.value = ""; state.query = ""; render();
+      }
+    });
+
+    setCategoryButtons();
+    render();
+  </script>
+</body>
+</html>

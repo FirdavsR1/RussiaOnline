@@ -51,6 +51,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html helpers.html leaders.html helper-call.html .nojekyll _site/
+          cp -R x _site/
 
       - name: Upload artifact
         if: steps.pages.outputs.enabled == 'true'
