@@ -68,6 +68,21 @@
       background: rgba(255,199,119,.055); color: #e9d8bd; margin-bottom: 18px;
     }
     .notice strong { color: var(--amber); }
+    [hidden] { display: none !important; }
+    .view-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0 27px; }
+    .view-tab {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+      min-width: 0; padding: 15px 18px; text-align: left; cursor: pointer;
+      border: 1px solid var(--line); border-radius: 15px;
+      background: linear-gradient(145deg, rgba(17,27,42,.85), rgba(10,16,27,.85));
+      transition: border-color .18s ease, transform .18s ease, background .18s ease;
+    }
+    .view-tab:hover { transform: translateY(-1px); border-color: #3b5476; }
+    .view-tab span { font-size: 16px; font-weight: 800; }
+    .view-tab small { color: var(--muted); font-size: 12px; }
+    .view-tab.active { border-color: rgba(100,223,202,.58); background: linear-gradient(145deg, rgba(30,67,69,.66), rgba(12,28,34,.9)); box-shadow: inset 0 0 0 1px rgba(100,223,202,.09); }
+    .view-tab.active span { color: var(--cyan); }
+    .view-tab.active small { color: #b4d9d2; }
     .toolbar { position: sticky; top: 0; z-index: 20; padding: 12px 0; background: rgba(7,11,18,.91); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(33,49,73,.8); }
     .search-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
     .search-box { position: relative; }
@@ -144,6 +159,51 @@
     .sum-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .07em; }
     .sources { color: var(--muted); font-size: 13px; }
     .sources li { margin: 8px 0; }
+    .template-guide { margin: 34px 0 46px; }
+    .template-guide .guide-intro { margin-bottom: 17px; }
+    .template-data { border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: rgba(13,20,32,.88); margin-bottom: 13px; }
+    .template-data-head { display: flex; align-items: start; justify-content: space-between; gap: 14px; margin-bottom: 13px; }
+    .template-data-head b { display: block; color: #e6efff; margin-bottom: 3px; }
+    .template-data-head p { margin: 0; color: var(--muted); font-size: 13px; }
+    .text-button { flex: 0 0 auto; border: 0; border-bottom: 1px dashed #4a5d74; background: none; padding: 2px 0; color: #b4c5d9; cursor: pointer; font-size: 12px; }
+    .text-button:hover { color: var(--cyan); }
+    .field-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+    .field { min-width: 0; }
+    .field label { display: block; margin: 0 0 5px; color: var(--muted); font-size: 11px; font-weight: 700; }
+    .field input {
+      width: 100%; height: 41px; padding: 0 11px; border: 1px solid #2a3c56; border-radius: 10px;
+      background: #0e1725; color: var(--text); outline: none;
+    }
+    .field input:focus { border-color: #6597ed; box-shadow: 0 0 0 3px rgba(104,155,238,.12); }
+    .field input::placeholder { color: #65788f; }
+    .template-search-panel { border: 1px solid var(--line); border-radius: 16px; padding: 13px; background: rgba(13,20,32,.88); }
+    .template-search-box { position: relative; }
+    .template-search-box svg { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    #templateSearch { width: 100%; height: 46px; padding: 0 16px 0 43px; border: 1px solid #2a3c56; border-radius: 12px; background: #0e1725; color: var(--text); outline: none; }
+    #templateSearch:focus { border-color: #6597ed; box-shadow: 0 0 0 3px rgba(104,155,238,.12); }
+    #templateSearch::placeholder { color: #73869e; }
+    .template-search-panel .filters { padding-bottom: 1px; }
+    .template-search-panel .quick { padding: 10px 1px 1px; }
+    .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
+    .template-card { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(150deg, rgba(17,27,42,.96), rgba(11,18,29,.96)); }
+    .template-card:hover { border-color: #39516f; }
+    .template-top { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+    .template-top h3 { margin: 5px 0 0; color: #e6efff; font-size: 16px; line-height: 1.35; }
+    .template-kind { color: var(--cyan); font-size: 10px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+    .template-id { flex: 0 0 auto; color: #60758f; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .template-text { flex: 1; margin: 0; color: #d2dce9; white-space: pre-line; overflow-wrap: anywhere; }
+    .template-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 2px; }
+    .template-foot small { color: #71869e; }
+    .template-foot .copy { flex: 0 0 auto; }
+    @media (max-width: 980px) { .field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 680px) {
+      .view-tabs { grid-template-columns: 1fr; gap: 8px; margin-bottom: 20px; }
+      .view-tab { padding: 12px 14px; }
+      .template-grid { grid-template-columns: 1fr; }
+      .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .template-data-head { flex-direction: column; gap: 7px; }
+      .template-foot { align-items: flex-end; }
+    }
     footer { border-top: 1px solid var(--line); padding: 24px 0 42px; color: var(--muted); font-size: 13px; }
     .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translate(-50%, 15px); background: #e7fff8; color: #092219; padding: 10px 16px; border-radius: 999px; font-weight: 750; opacity: 0; pointer-events: none; transition: .2s ease; box-shadow: var(--shadow); }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -168,12 +228,12 @@
     @media print {
       :root { --text: #111; --muted: #444; --line: #bbb; --panel: #fff; }
       body { background: white; color: #111; font-size: 11px; }
-      .toolbar, .hero-actions, .copy, .quick, .notice { display: none !important; }
+      .toolbar, .hero-actions, .copy, .quick, .notice, .view-tabs, .template-data, .template-search-panel { display: none !important; }
       .wrap { width: 100%; }
       .hero { padding: 0 0 14px; }
-      .grid { grid-template-columns: repeat(2, 1fr); }
-      .card, details, .stat { box-shadow: none; break-inside: avoid; background: white; }
-      .command, .desc, .args, .level-head h2, .group-title, .guide-intro h2 { color: #111; }
+      .grid, .template-grid { grid-template-columns: repeat(2, 1fr); }
+      .card, .template-card, details, .stat { box-shadow: none; break-inside: avoid; background: white; }
+      .command, .desc, .args, .level-head h2, .group-title, .guide-intro h2, .template-top h3, .template-text { color: #111; }
       details { display: block; }
       .details-body { display: block; }
       a { color: #111; text-decoration: none; }
@@ -185,10 +245,11 @@
     <div class="wrap">
       <div class="eyebrow">Admin field guide · 01—02 lvl</div>
       <h1>Командная памятка</h1>
-      <p class="lead">Команды 1–2 уровней, быстрый поиск по синтаксису и ситуации, рабочие правила для репортов и напоминания по наказаниям.</p>
+      <p class="lead">Команды 1–2 уровней, быстрый поиск по синтаксису и ситуации, рабочие правила для репортов и отдельная вкладка готовых ответов.</p>
       <div class="hero-actions">
         <span class="pill privacy">⌁ Секретный адрес · не для публикации</span>
         <span class="pill">73 команды</span>
+        <span class="pill" id="templatePill">Шаблоны ответов</span>
         <span class="pill">Обновлено 07.12.2026</span>
         <button class="soft-button" id="printButton" type="button">Печать / PDF</button>
       </div>
@@ -202,10 +263,20 @@
         <span aria-hidden="true">⚠</span>
         <div><strong>Это публичная страница с секретным адресом, а не авторизация.</strong> Любой, кто узнает ссылку, сможет её открыть. Не отправляйте адрес в общие чаты, не добавляйте страницу в закладки на чужих устройствах и не публикуйте её в навигации. Поисковые системы получили запрет на индексацию.</div>
       </div>
+      <div class="view-tabs" role="tablist" aria-label="Разделы памятки">
+        <button class="view-tab active" id="commandsTab" type="button" role="tab" aria-selected="true" aria-controls="commandsView" data-view="commands">
+          <span>Команды и правила</span>
+          <small>73 команды · рабочая выжимка для репортов</small>
+        </button>
+        <button class="view-tab" id="templatesTab" type="button" role="tab" aria-selected="false" aria-controls="templatesView" data-view="templates">
+          <span>Шаблонные ответы</span>
+          <small id="templateTabMeta">Поиск, подстановка данных и копирование</small>
+        </button>
+      </div>
     </div>
   </header>
 
-  <div class="toolbar">
+  <div class="toolbar" id="commandToolbar">
     <div class="wrap">
       <div class="search-row">
         <label class="search-box">
@@ -236,6 +307,7 @@
   </div>
 
   <main class="wrap">
+    <div class="view-panel" id="commandsView" role="tabpanel" aria-labelledby="commandsTab">
     <div class="result-line">
       <span id="resultCount" aria-live="polite">73 команды</span>
       <span>Нажатие на «Копировать» копирует команду и параметры</span>
@@ -357,10 +429,84 @@
         </div>
       </details>
     </section>
+    </div>
+
+    <section class="template-guide" id="templatesView" role="tabpanel" aria-labelledby="templatesTab" hidden>
+      <div class="guide-intro">
+        <h2 id="templatesTitle">Шаблонные ответы для репортов</h2>
+        <p>Готовые формулировки для частых ситуаций. Найдите ответ, при необходимости заполните данные и нажмите «Копировать».</p>
+      </div>
+      <div class="notice">
+        <span aria-hidden="true">✎</span>
+        <div><strong>Шаблон — это заготовка, а не автоматический вердикт.</strong> Перед отправкой прочитайте текст и сверьте его с фактами. Формулировки ниже — практические, а не официальные цитаты; ссылки на пункты правил указаны только там, где они уже проверены.</div>
+      </div>
+
+      <div class="template-data">
+        <div class="template-data-head">
+          <div>
+            <b>Данные для подстановки</b>
+            <p>Поля необязательны. Пустые места останутся в тексте как [ник], [static ID], [срок], [причина] и [факт].</p>
+          </div>
+          <button class="text-button" id="clearTemplateData" type="button">Очистить поля</button>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="tplNick">Ник игрока</label>
+            <input id="tplNick" type="text" autocomplete="off" placeholder="Ivan Petrov" data-template-field="nick">
+          </div>
+          <div class="field">
+            <label for="tplId">static ID</label>
+            <input id="tplId" type="text" autocomplete="off" inputmode="numeric" placeholder="30245" data-template-field="id">
+          </div>
+          <div class="field">
+            <label for="tplTime">Срок / время</label>
+            <input id="tplTime" type="text" autocomplete="off" placeholder="15 минут" data-template-field="time">
+          </div>
+          <div class="field">
+            <label for="tplReason">Причина / пункт</label>
+            <input id="tplReason" type="text" autocomplete="off" placeholder="DM · п. 2.1" data-template-field="reason">
+          </div>
+          <div class="field">
+            <label for="tplDetail">Краткий факт</label>
+            <input id="tplDetail" type="text" autocomplete="off" placeholder="что именно произошло" data-template-field="detail">
+          </div>
+        </div>
+      </div>
+
+      <div class="template-search-panel">
+        <label class="template-search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <input id="templateSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Например: нет видео, вылет в наручниках, смена ника, закрыть репорт…" aria-label="Поиск по шаблонным ответам">
+        </label>
+        <div class="filters" id="templateFilters" role="group" aria-label="Категории шаблонных ответов"></div>
+        <div class="quick">
+          <span>Быстро:</span>
+          <button type="button" data-template-query="приветствие">приветствие</button>
+          <button type="button" data-template-query="видео">видео</button>
+          <button type="button" data-template-query="баг">баг</button>
+          <button type="button" data-template-query="наручники">наручники</button>
+          <button type="button" data-template-query="машина">машина</button>
+          <button type="button" data-template-query="звук">звук</button>
+          <button type="button" data-template-query="наказание">наказание</button>
+          <button type="button" data-template-query="закрыть">закрыть</button>
+          <button type="button" id="resetTemplateSearch">сбросить</button>
+        </div>
+      </div>
+
+      <div class="result-line">
+        <span id="templateCount" aria-live="polite">Шаблонные ответы</span>
+        <span>Текст копируется уже с заполненными полями</span>
+      </div>
+      <div id="templateContent"></div>
+      <div class="empty" id="templateEmpty">
+        <b>Подходящий ответ не найден</b>
+        Попробуйте короче: <code>видео</code>, <code>баг</code>, <code>ник</code>, <code>мут</code> или <code>закрыть</code>.
+      </div>
+    </section>
   </main>
 
   <footer>
-    <div class="wrap">Командная памятка · автономная страница без переходов на другие памятки · 07.12.2026</div>
+    <div class="wrap">Командная памятка · 73 команды · 37 шаблонных ответов · автономная страница без переходов на другие памятки · 07.12.2026</div>
   </footer>
   <div class="toast" id="toast" role="status" aria-live="polite">Скопировано</div>
 
@@ -453,6 +599,64 @@
       { c:"/unspeedlimit", a:"staticId, reason", d:"Снять ограничение скорости с игрока", l:2, g:"vehicle", t:"снять скорость лимит" }
     ];
 
+    const templateCategories = {
+      start: { label: "Начало и уточнение" },
+      evidence: { label: "Проверка и доказательства" },
+      bug: { label: "Баги, вылеты и ник" },
+      assist: { label: "Помощь и игровые функции" },
+      vehicle: { label: "Транспорт" },
+      moderation: { label: "Наказания и эскалация" },
+      finish: { label: "Завершение репорта" }
+    };
+
+    // Практические заготовки для репортов. Поля в фигурных скобках заменяются
+    // значениями из формы; при пустом поле остаётся понятное место для правки.
+    const templates = [
+      { id:"T01", c:"start", title:"Приветствие и описание ситуации", text:"Здравствуйте! Опишите, пожалуйста, ситуацию: что произошло, когда и кто участвовал? Укажите static ID игрока и примерное время. Если есть видео или скриншоты, приложите их сюда.", t:"привет первый ответ static id время" },
+      { id:"T02", c:"start", title:"Обращение принято", text:"Здравствуйте! Я занялся вашим обращением. Сейчас проверю указанную информацию. Пожалуйста, оставайтесь в игре и не создавайте повторные репорты.", t:"принял в работу занялся" },
+      { id:"T03", c:"start", title:"Нужно время на проверку", text:"Информацию получил, провожу проверку. Это может занять некоторое время. Ожидайте ответа здесь и не дублируйте сообщения.", t:"ожидание проверка долго" },
+      { id:"T04", c:"start", title:"Игрок создаёт повторные репорты", text:"Ваше обращение уже вижу. Повторные репорты не ускоряют проверку — оставайтесь, пожалуйста, в текущем обращении и ожидайте ответа здесь.", t:"дубли спам репорты" },
+
+      { id:"T05", c:"evidence", title:"Нужна полная видеозапись", text:"По текущим материалам нарушение подтвердить нельзя. Пришлите, пожалуйста, полную видеозапись без редактирования: завязка, сам момент нарушения и продолжение. Для длинного ролика укажите таймкод. Ссылка должна открываться без запроса доступа.", t:"нет видео доказательства мало материалов" },
+      { id:"T06", c:"evidence", title:"Нужен таймкод на длинной записи", text:"Запись получил. Укажите, пожалуйста, таймкод момента нарушения и кратко опишите завязку: кто участвовал, что произошло до этого и чем всё закончилось.", t:"длинное видео минута фрагмент" },
+      { id:"T07", c:"evidence", title:"Нужна версия второго участника", text:"Для объективной проверки мне нужна версия второго участника. Оставайтесь в репорте: я уточню обстоятельства и вернусь с ответом.", t:"вторая сторона контекст объективно" },
+      { id:"T08", c:"evidence", title:"Нарушение подтверждено", text:"Проверка завершена. Игрок {id} нарушил правила. Причина: {reason}. Установленный факт: {detail}. Назначено наказание: {time}. Спасибо за обращение.", t:"наказание выдано вердикт подтверждено" },
+      { id:"T09", c:"evidence", title:"Нарушение не подтверждено", text:"По представленным материалам нарушение подтвердить не удалось: {detail}. Наказание без подтверждения не выдаётся. Если у вас есть полная запись или дополнительные материалы, приложите их сюда.", t:"отказ нет доказательств не подтверждено" },
+      { id:"T10", c:"evidence", title:"Нарушение не найдено", text:"Проверка завершена. По эпизоду «{detail}» нарушения {reason} не установлено. Если у вас есть другая запись, которая меняет картину, пришлите её.", t:"нет нарушения отказ невиновен" },
+      { id:"T11", c:"evidence", title:"Прошло больше 120 минут", text:"С момента происшествия прошло более 120 минут. По Основным правилам 7.8 жалоба-обращение подаётся в течение 120 минут. Я зафиксировал вопрос; дальнейший порядок необходимо уточнить у старшего администратора.", t:"срок 120 минут поздно жалоба" },
+
+      { id:"T12", c:"bug", title:"Игрок оказался где-то из-за бага", text:"Опишите, пожалуйста, как именно вы оказались в этой ситуации, и приложите видео, где виден сам баг. Без подтверждения я не могу использовать админ-функционал: после проверки определю, какая помощь допустима.", t:"неизвестный баг застрял локация" },
+      { id:"T13", c:"bug", title:"Смерть из-за предполагаемого бага", text:"Пришлите видео момента смерти: что происходило до неё, причина смерти и что произошло после. Если подтвердится смерть из-за бага, я передам ситуацию на проверку старшему администратору.", t:"умер смерть kill баг видео" },
+      { id:"T14", c:"bug", title:"Вылет в наручниках", text:"Уточните ваш static ID и примерное время вылета. Я проверю остаток наказания через /ajailcheck, admin-log и откат. Без подтверждения снимать наручники или выпускать нельзя.", t:"краш crash вылет тюрьма ajailcheck static id" },
+      { id:"T15", c:"bug", title:"Смена никнейма и остаток наказания", text:"Напишите прежний и текущий никнейм, а также static ID. Я проверю остаток наказания: если он подлежит переносу после смены ника, сниму старое наказание и перевыдам остаток с прежней причиной.", t:"ник static id смена имени перенос деморган" },
+      { id:"T16", c:"bug", title:"Просьба убить, реснуть или удалить машину", text:"Для такой помощи нужно подтверждение бага. Пришлите видео, где видно, как возникла проблема. Без подтверждения убить, реснуть или удалить транспорт я не могу.", t:"килл рес удалить машину баг" },
+
+      { id:"T17", c:"assist", title:"Лечение или реанимация", text:"Лечением и реанимацией на сервере занимается EMS. Администратор не лечит и не поднимает игроков без предусмотренного регламентом исключения. Обратитесь, пожалуйста, к медикам.", t:"хил fhp rescue поднять умер ems" },
+      { id:"T18", c:"assist", title:"Оружие в зелёной зоне", text:"В зелёной зоне нельзя использовать оружие по назначению. Уберите оружие и не создавайте угрозу игрокам. Если по вам применили силу, опишите ситуацию и приложите видео.", t:"зеленая зона зеленка оружие тайзер стрельба" },
+      { id:"T19", c:"assist", title:"Игрок выбрал «Я без звука»", text:"Вижу, что вы указали «Я без звука». Это статус для технических проблем со звуком. Напишите, пожалуйста, ваш вопрос в чат — постараюсь помочь текстом.", t:"без звука наушники колонки технические проблемы" },
+      { id:"T20", c:"assist", title:"Игрок выбрал «Я не слышу»", text:"Вижу статус «Я не слышу». Напишите, пожалуйста, что произошло, текстом. Я уточню детали здесь и постараюсь помочь без голосового общения.", t:"не слышу слух ограниченные возможности" },
+      { id:"T21", c:"assist", title:"Игрок выбрал «Без микрофона»", text:"Вижу, что вы без микрофона. Опишите ситуацию текстом и укажите static ID второго участника, если он есть. Я продолжу общение здесь.", t:"без микрофона микрофон не говорит" },
+
+      { id:"T22", c:"vehicle", title:"Уточнение по транспорту", text:"Уточните, пожалуйста, что произошло с транспортом: его ID или номер, где он находится и что именно требуется — телепорт, помощь с двигателем или проверка владения.", t:"машина авто id номер тп" },
+      { id:"T23", c:"vehicle", title:"Автомобиль застрял", text:"Проверю, действительно ли автомобиль застрял и можно ли помочь точечным телепортом. Пришлите видео проблемы и укажите местоположение транспорта.", t:"застрял телепорт тп машина" },
+      { id:"T24", c:"vehicle", title:"Отказ в телепорте транспорта", text:"Телепортировать транспорт, который был утоплен, взорван или оставлен без топлива по вине владельца, нельзя. Если ситуация произошла из-за бага, пришлите видео для проверки.", t:"утопил взорвал бензин топливо отказ телепорт" },
+      { id:"T25", c:"vehicle", title:"Помощь с двигателем", text:"Проверю владение транспортом и обстоятельства. Если автомобиль просто заглох и это не связано с нарушением, помогу завести двигатель до сервиса.", t:"завести двигатель aveh машина сервис" },
+
+      { id:"T26", c:"moderation", title:"Предупреждение через /asms · только когда уместно", text:"/asms {id} Приветствую! Вы нарушаете {reason}. Пожалуйста, прекратите нарушение. Если оно продолжится, будет выдано наказание согласно правилам.", t:"asms предупреждение звук дресс-код nrp" },
+      { id:"T27", c:"moderation", title:"Объяснение итогового наказания", text:"В вашем случае учтены: {detail}. Итог: {time}. Причина: {reason}. Муты с банами отдельно не суммируются; остальные связки рассчитываются по тяжести нарушений и внутреннему регламенту.", t:"суммирование наказания мут бан деморган срок" },
+      { id:"T28", c:"moderation", title:"Игрок токсичит или оскорбляет", text:"Я готов разобраться по существу. Оскорбления и переходы на личности не помогают проверке. Давайте вернёмся к фактам: static ID, время и полная видеозапись. При продолжении оскорблений я передам переписку старшей администрации.", t:"токсичность оскорбления деэскалация конфликт" },
+      { id:"T29", c:"moderation", title:"Игрок не согласен с решением администратора", text:"Если вы не согласны с решением, вы можете оформить жалобу на администратора или написать в личные сообщения Discord главного / заместителя главного администратора (Основные правила 7.7). В текущем репорте я зафиксирую ваши аргументы.", t:"жалоба на админа обжалование не согласен" },
+      { id:"T30", c:"moderation", title:"Вопрос вне полномочий", text:"Этот вопрос выходит за рамки моих полномочий. Я передал материалы и ваш вопрос старшему составу. Пожалуйста, ожидайте ответа здесь и не дублируйте обращение другим сотрудникам.", t:"старший эскалация передать куратор" },
+      { id:"T31", c:"moderation", title:"Просят внутренние материалы", text:"Внутренняя переписка и материалы работы администрации не разглашаются (Основные правила 6.23). По вашему обращению могу сообщить только результат проверки и применённый пункт правил.", t:"логи откат скрины внутренняя информация разглашение" },
+      { id:"T32", c:"moderation", title:"Вопрос о проверке на стороннее ПО", text:"Проверки проводит только уполномоченный администратор с ролью «Чит-хантер» в официальном Discord либо в Meet/Телемост. Ничего не скачивайте по указанию посторонних и не передавайте личные файлы. Если требование поступило вне официального порядка, пришлите скриншот.", t:"читы чит-хантер проверка по стороннее по spec" },
+      { id:"T33", c:"moderation", title:"Жалоба на помеху в репорте / RP", text:"Я понял жалобу на помеху. Опишите, что именно делает игрок и как это мешает RP-ситуации. Сначала нужно разобраться в контексте: кик или бан только за формальную помеху без проверки не применяется.", t:"помеха мешает кик бан необоснованно" },
+
+      { id:"T34", c:"finish", title:"Уточнить, остались ли вопросы", text:"Вопрос по вашему обращению решён? Если остались уточнения, напишите их здесь. Если всё понятно, через 1–2 минуты я закрою репорт.", t:"закрыть через минуту вопросы решено" },
+      { id:"T35", c:"finish", title:"Закрытие с согласия игрока", text:"Хорошо, закрываю обращение. Если позже появится новая информация по этой ситуации, создайте новый репорт и кратко опишите её.", t:"закрываю закрыть согласие" },
+      { id:"T36", c:"finish", title:"Игрок не отвечает", text:"Я несколько раз запросил уточнения, но ответа не получил. Сейчас закрою обращение. Если проблема сохранилась, создайте новый репорт и сразу приложите необходимые материалы.", t:"афк не отвечает закрыть молчание" },
+      { id:"T37", c:"finish", title:"Короткое завершение", text:"Спасибо за обращение и предоставленные материалы. Хорошей игры!", t:"спасибо пока закрыть завершение" }
+    ];
+
     const levelNames = { 1: "1 lvl · базовый доступ", 2: "2 lvl · расширенный доступ" };
     const categorySearch = {
       teleport: "тп телепорт перемещение",
@@ -464,13 +668,22 @@
       service: "античит служебная"
     };
     const state = { level: "all", category: "all", query: "" };
+    const templateState = { category: "all", query: "" };
     const content = document.getElementById("content");
     const empty = document.getElementById("empty");
     const resultCount = document.getElementById("resultCount");
     const search = document.getElementById("search");
     const filters = document.getElementById("categoryFilters");
     const toast = document.getElementById("toast");
+    const templateContent = document.getElementById("templateContent");
+    const templateEmpty = document.getElementById("templateEmpty");
+    const templateCount = document.getElementById("templateCount");
+    const templateSearch = document.getElementById("templateSearch");
+    const templateFilters = document.getElementById("templateFilters");
+    const templateFields = [...document.querySelectorAll("[data-template-field]")];
+    const commandToolbar = document.getElementById("commandToolbar");
     let toastTimer;
+    let activeView = "commands";
 
     function normalize(value) {
       return String(value || "").toLowerCase().replace(/ё/g, "е")
@@ -549,7 +762,7 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
     }
-    async function copyText(text, button) {
+    async function copyText(text, button, successMessage) {
       try {
         if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
         else {
@@ -558,11 +771,108 @@
           document.body.appendChild(area); area.select();
           document.execCommand("copy"); area.remove();
         }
+        if (!button.dataset.defaultLabel) button.dataset.defaultLabel = button.textContent;
         button.classList.add("done"); button.textContent = "Скопировано";
-        showToast(text);
-        setTimeout(() => { button.classList.remove("done"); button.textContent = "Копировать"; }, 1700);
+        showToast(successMessage || text);
+        setTimeout(() => {
+          button.classList.remove("done");
+          button.textContent = button.dataset.defaultLabel;
+        }, 1700);
       } catch (_) {
         showToast("Не удалось скопировать");
+      }
+    }
+
+    const templateFallbacks = {
+      nick: "[ник]",
+      id: "[static ID]",
+      time: "[срок]",
+      reason: "[причина / пункт]",
+      detail: "[краткий факт]"
+    };
+
+    function templateText(item) {
+      let text = item.text;
+      for (const field of templateFields) {
+        const key = field.dataset.templateField;
+        const value = field.value.trim();
+        text = text.split(`{${key}}`).join(value || templateFallbacks[key]);
+      }
+      return text;
+    }
+
+    function matchesTemplate(item) {
+      if (templateState.category !== "all" && item.c !== templateState.category) return false;
+      const q = normalize(templateState.query);
+      if (!q) return true;
+      const haystack = normalize([
+        item.id, item.title, item.text, item.t || "",
+        templateCategories[item.c].label
+      ].join(" "));
+      return q.split(" ").every(word => haystack.includes(word));
+    }
+
+    function templateCard(item) {
+      const hasVariables = /\{[a-z]+\}/.test(item.text);
+      return `<article class="template-card">
+        <div class="template-top">
+          <div>
+            <span class="template-kind">${esc(templateCategories[item.c].label)}</span>
+            <h3>${esc(item.title)}</h3>
+          </div>
+          <span class="template-id">${esc(item.id)}</span>
+        </div>
+        <p class="template-text">${esc(templateText(item))}</p>
+        <div class="template-foot">
+          <small>${hasVariables ? "Поля подставятся при копировании" : "Можно копировать без правок"}</small>
+          <button class="copy" type="button" data-template-copy="${esc(item.id)}" aria-label="Скопировать ответ: ${esc(item.title)}">Копировать</button>
+        </div>
+      </article>`;
+    }
+
+    function renderTemplates() {
+      const visible = templates.filter(matchesTemplate);
+      templateCount.textContent = `${visible.length} ${plural(visible.length, "ответ", "ответа", "ответов")}`;
+      templateEmpty.style.display = visible.length ? "none" : "block";
+      templateContent.innerHTML = Object.entries(templateCategories).map(([key, category]) => {
+        const items = visible.filter(item => item.c === key);
+        if (!items.length) return "";
+        return `<section class="group">
+          <h3 class="group-title">${esc(category.label)} · ${items.length}</h3>
+          <div class="template-grid">${items.map(templateCard).join("")}</div>
+        </section>`;
+      }).join("");
+    }
+
+    function setTemplateCategoryButtons() {
+      const entries = [["all", "Все ответы"], ...Object.entries(templateCategories).map(([key, value]) => [key, value.label])];
+      templateFilters.innerHTML = entries.map(([key, label]) => `<button class="chip${templateState.category === key ? " active" : ""}" type="button" data-template-category="${key}">${esc(label)}</button>`).join("");
+    }
+
+    function resetTemplates() {
+      templateState.query = "";
+      templateState.category = "all";
+      templateSearch.value = "";
+      setTemplateCategoryButtons();
+      renderTemplates();
+      templateSearch.focus();
+    }
+
+    function setView(view, updateHistory = true) {
+      activeView = view === "templates" ? "templates" : "commands";
+      const templatesActive = activeView === "templates";
+      document.getElementById("commandsView").hidden = templatesActive;
+      document.getElementById("templatesView").hidden = !templatesActive;
+      commandToolbar.hidden = templatesActive;
+      document.querySelectorAll("[data-view]").forEach(button => {
+        const active = button.dataset.view === activeView;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-selected", String(active));
+        button.tabIndex = active ? 0 : -1;
+      });
+      if (updateHistory) {
+        const hash = templatesActive ? "#answers" : "#commands";
+        if (location.hash !== hash) history.pushState(null, "", hash);
       }
     }
 
@@ -588,17 +898,83 @@
       const button = event.target.closest("[data-copy]");
       if (button) copyText(commandText(commands[Number(button.dataset.copy)]), button);
     });
+
+    document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => {
+      setView(button.dataset.view);
+    }));
+    document.querySelector(".view-tabs").addEventListener("keydown", event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      const tabs = [...document.querySelectorAll("[data-view]")];
+      const current = tabs.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      let next;
+      if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = tabs.length - 1;
+      else next = (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[next].focus();
+      setView(tabs[next].dataset.view);
+    });
+    window.addEventListener("popstate", () => {
+      setView(location.hash === "#answers" ? "templates" : "commands", false);
+    });
+
+    templateSearch.addEventListener("input", () => {
+      templateState.query = templateSearch.value;
+      renderTemplates();
+    });
+    templateFilters.addEventListener("click", event => {
+      const button = event.target.closest("[data-template-category]");
+      if (!button) return;
+      templateState.category = button.dataset.templateCategory;
+      setTemplateCategoryButtons();
+      renderTemplates();
+    });
+    document.querySelectorAll("[data-template-query]").forEach(button => button.addEventListener("click", () => {
+      templateState.query = button.dataset.templateQuery;
+      templateState.category = "all";
+      templateSearch.value = templateState.query;
+      setTemplateCategoryButtons();
+      renderTemplates();
+      templateSearch.focus();
+    }));
+    document.getElementById("resetTemplateSearch").addEventListener("click", resetTemplates);
+    document.getElementById("clearTemplateData").addEventListener("click", () => {
+      templateFields.forEach(field => { field.value = ""; });
+      renderTemplates();
+      templateFields[0].focus();
+    });
+    templateFields.forEach(field => field.addEventListener("input", renderTemplates));
+    templateContent.addEventListener("click", event => {
+      const button = event.target.closest("[data-template-copy]");
+      if (!button) return;
+      const item = templates.find(template => template.id === button.dataset.templateCopy);
+      if (item) copyText(templateText(item), button, "Ответ скопирован");
+    });
+
     document.addEventListener("keydown", event => {
+      const activeSearch = activeView === "templates" ? templateSearch : search;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault(); search.focus(); search.select();
+        event.preventDefault();
+        activeSearch.focus();
+        activeSearch.select();
       }
       if (event.key === "Escape" && document.activeElement === search) {
         search.value = ""; state.query = ""; render();
       }
+      if (event.key === "Escape" && document.activeElement === templateSearch) {
+        templateSearch.value = ""; templateState.query = ""; renderTemplates();
+      }
     });
 
+    const templateTotal = `${templates.length} ${plural(templates.length, "ответ", "ответа", "ответов")}`;
+    document.getElementById("templatePill").textContent = `${templateTotal} в заготовках`;
+    document.getElementById("templateTabMeta").textContent = `${templateTotal} · поиск, подстановка и копирование`;
     setCategoryButtons();
     render();
+    setTemplateCategoryButtons();
+    renderTemplates();
+    setView(location.hash === "#answers" ? "templates" : "commands", false);
   </script>
 </body>
 </html>
