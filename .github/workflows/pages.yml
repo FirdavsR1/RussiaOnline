@@ -1,0 +1,71 @@
+name: Deploy site to GitHub Pages
+
+on:
+  push:
+    branches:
+      - arena/cc8019c2-russiaonline
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Отдельное окружение без привязки к main: публикуем именно текущую ветку.
+    # actions/deploy-pages допускает имя, отличное от github-pages.
+    environment:
+      name: pages-production
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # GITHUB_TOKEN не может создать сам Pages-сайт: это операция administration.
+      # Владелец включает его один раз: Settings → Pages → Source: GitHub Actions.
+      - name: Check GitHub Pages
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" --jq '.build_type' 2>/dev/null | grep -qx 'workflow'; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=GitHub Pages not enabled::Settings → Pages → Source: GitHub Actions"
+            printf '### GitHub Pages ещё не включён\n\nОткрой **Settings → Pages** и выбери **Source: GitHub Actions**. После этого перезапусти workflow — дальше публикация пойдёт автоматически.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Configure GitHub Pages
+        if: steps.pages.outputs.enabled == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Prepare static site
+        if: steps.pages.outputs.enabled == 'true'
+        run: |
+          mkdir _site
+          cp index.html helpers.html leaders.html helper-call.html .nojekyll _site/
+          cp -R x _site/
+
+      - name: Upload artifact
+        if: steps.pages.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      # Pages иногда индексирует метаданные артефакта с задержкой.
+      # Пауза убирает ложную ошибку «No artifacts named github-pages».
+      - name: Wait for artifact metadata
+        if: steps.pages.outputs.enabled == 'true'
+        run: sleep 20
+
+      - name: Deploy
+        if: steps.pages.outputs.enabled == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
