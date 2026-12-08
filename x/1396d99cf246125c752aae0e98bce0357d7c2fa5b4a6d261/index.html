@@ -195,6 +195,35 @@
     .template-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 2px; }
     .template-foot small { color: #71869e; }
     .template-foot .copy { flex: 0 0 auto; }
+    .template-tools { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+    .edited-mark { border: 1px solid rgba(100,223,202,.3); border-radius: 999px; padding: 1px 6px; color: var(--cyan); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+    .reorder-controls, .template-actions { display: flex; align-items: center; gap: 6px; }
+    .drag-handle { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 28px; border: 1px dashed #344760; border-radius: 8px; color: #8fa6bf; font-size: 18px; line-height: 1; user-select: none; }
+    .template-card[draggable="true"] .drag-handle { cursor: grab; }
+    .template-card[draggable="true"] .drag-handle:active { cursor: grabbing; }
+    .icon-button, .edit-button, .secondary-button {
+      border: 1px solid #2b405c; background: #132136; border-radius: 8px; color: #b8d3f5;
+      cursor: pointer; font-size: 12px;
+    }
+    .icon-button { width: 28px; height: 28px; padding: 0; line-height: 1; }
+    .edit-button, .secondary-button { padding: 5px 9px; }
+    .icon-button:hover, .edit-button:hover, .secondary-button:hover { border-color: #5683bf; color: white; }
+    .icon-button:disabled { opacity: .28; cursor: default; border-color: #26364a; color: #71869e; }
+    .template-card.dragging { opacity: .45; }
+    .template-card.drag-over { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(100,223,202,.16); }
+    .template-card.editing { border-color: rgba(100,223,202,.55); }
+    .edit-field { display: grid; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 750; }
+    .edit-field input, .edit-field textarea {
+      width: 100%; border: 1px solid #2a3c56; border-radius: 10px; background: #0e1725;
+      color: var(--text); padding: 10px 11px; outline: none; font: 14px/1.5 inherit;
+    }
+    .edit-field textarea { min-height: 130px; resize: vertical; }
+    .edit-field input:focus, .edit-field textarea:focus { border-color: #6597ed; box-shadow: 0 0 0 3px rgba(104,155,238,.12); }
+    .edit-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .save-button { border: 1px solid var(--cyan); background: var(--cyan); color: #07130e; border-radius: 8px; padding: 6px 11px; cursor: pointer; font-size: 12px; font-weight: 800; }
+    .save-button:hover { filter: brightness(1.08); }
+    .template-data-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .template-local-note { margin: 12px 0 0; padding-top: 11px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
     @media (max-width: 980px) { .field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 680px) {
       .view-tabs { grid-template-columns: 1fr; gap: 8px; margin-bottom: 20px; }
@@ -202,7 +231,8 @@
       .template-grid { grid-template-columns: 1fr; }
       .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .template-data-head { flex-direction: column; gap: 7px; }
-      .template-foot { align-items: flex-end; }
+      .template-foot { align-items: flex-end; flex-wrap: wrap; }
+      .template-actions { flex-wrap: wrap; }
     }
     footer { border-top: 1px solid var(--line); padding: 24px 0 42px; color: var(--muted); font-size: 13px; }
     .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translate(-50%, 15px); background: #e7fff8; color: #092219; padding: 10px 16px; border-radius: 999px; font-weight: 750; opacity: 0; pointer-events: none; transition: .2s ease; box-shadow: var(--shadow); }
@@ -228,7 +258,7 @@
     @media print {
       :root { --text: #111; --muted: #444; --line: #bbb; --panel: #fff; }
       body { background: white; color: #111; font-size: 11px; }
-      .toolbar, .hero-actions, .copy, .quick, .notice, .view-tabs, .template-data, .template-search-panel { display: none !important; }
+      .toolbar, .hero-actions, .copy, .quick, .notice, .view-tabs, .template-data, .template-search-panel, .reorder-controls, .template-actions { display: none !important; }
       .wrap { width: 100%; }
       .hero { padding: 0 0 14px; }
       .grid, .template-grid { grid-template-columns: repeat(2, 1fr); }
@@ -447,7 +477,10 @@
             <b>Данные для подстановки</b>
             <p>Поля необязательны. Пустые места останутся в тексте как [ник], [static ID], [срок], [причина] и [факт].</p>
           </div>
-          <button class="text-button" id="clearTemplateData" type="button">Очистить поля</button>
+          <div class="template-data-actions">
+            <button class="text-button" id="clearTemplateData" type="button">Очистить поля</button>
+            <button class="text-button" id="resetTemplateCustom" type="button">Сбросить порядок и правки</button>
+          </div>
         </div>
         <div class="field-grid">
           <div class="field">
@@ -471,6 +504,7 @@
             <input id="tplDetail" type="text" autocomplete="off" placeholder="что именно произошло" data-template-field="detail">
           </div>
         </div>
+        <p class="template-local-note">Перетаскивайте карточки за ⠿ или перемещайте их стрелками ↑ ↓. Кнопка «Править» меняет название и текст. Порядок и правки сохраняются только в этом браузере.</p>
       </div>
 
       <div class="template-search-panel">
@@ -715,6 +749,11 @@
     };
     const state = { level: "all", category: "all", query: "" };
     const templateState = { category: "all", query: "" };
+    const templateOriginals = new Map(templates.map(item => [item.id, { title: item.title, text: item.text }]));
+    const TEMPLATE_STORAGE_KEY = "russiaonline.privateGuide.templatePrefs.v1";
+    let templatePrefs = loadTemplatePrefs();
+    let editingTemplateId = null;
+    let draggedTemplateId = null;
     const content = document.getElementById("content");
     const empty = document.getElementById("empty");
     const resultCount = document.getElementById("resultCount");
@@ -847,6 +886,52 @@
       return text;
     }
 
+    function loadTemplatePrefs() {
+      const empty = { edits: {}, order: {} };
+      try {
+        const saved = JSON.parse(localStorage.getItem(TEMPLATE_STORAGE_KEY) || "null");
+        if (!saved || typeof saved !== "object") return empty;
+        return {
+          edits: saved.edits && typeof saved.edits === "object" ? saved.edits : {},
+          order: saved.order && typeof saved.order === "object" ? saved.order : {}
+        };
+      } catch (_) {
+        return empty;
+      }
+    }
+
+    function saveTemplatePrefs() {
+      try {
+        localStorage.setItem(TEMPLATE_STORAGE_KEY, JSON.stringify(templatePrefs));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function applyTemplateEdits() {
+      for (const item of templates) {
+        const edit = templatePrefs.edits[item.id];
+        if (edit && typeof edit.title === "string" && typeof edit.text === "string") {
+          item.title = edit.title;
+          item.text = edit.text;
+        }
+      }
+    }
+
+    function getTemplateOrder(category) {
+      const allIds = templates.filter(item => item.c === category).map(item => item.id);
+      const saved = Array.isArray(templatePrefs.order[category])
+        ? templatePrefs.order[category].filter(id => allIds.includes(id))
+        : [];
+      return [...saved, ...allIds.filter(id => !saved.includes(id))];
+    }
+
+    function orderedTemplateItems(category, items) {
+      const order = getTemplateOrder(category);
+      return items.slice().sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    }
+
     function matchesTemplate(item) {
       if (templateState.category !== "all" && item.c !== templateState.category) return false;
       const q = normalize(templateState.query);
@@ -859,19 +944,55 @@
     }
 
     function templateCard(item) {
-      const hasVariables = /\{[a-z]+\}/.test(item.text);
-      return `<article class="template-card">
+      const isEdited = Boolean(templatePrefs.edits[item.id]);
+      if (editingTemplateId === item.id) {
+        return `<article class="template-card editing" data-template-card="${esc(item.id)}" data-template-card-category="${esc(item.c)}">
+          <div class="template-top">
+            <div>
+              <span class="template-kind">${esc(templateCategories[item.c].label)}</span>
+              <h3>Редактирование ответа</h3>
+            </div>
+            <span class="template-id">${esc(item.id)}</span>
+          </div>
+          <label class="edit-field">Название
+            <input type="text" maxlength="180" data-edit-title value="${esc(item.title)}">
+          </label>
+          <label class="edit-field">Текст ответа
+            <textarea maxlength="4000" data-edit-text>${esc(item.text)}</textarea>
+          </label>
+          <div class="edit-actions">
+            <button class="save-button" type="button" data-template-save="${esc(item.id)}">Сохранить</button>
+            <button class="secondary-button" type="button" data-template-cancel="${esc(item.id)}">Отмена</button>
+            ${isEdited ? `<button class="secondary-button" type="button" data-template-restore="${esc(item.id)}">Вернуть исходный</button>` : ""}
+          </div>
+        </article>`;
+      }
+
+      const canReorder = !normalize(templateState.query);
+      const order = getTemplateOrder(item.c);
+      const position = order.indexOf(item.id);
+      return `<article class="template-card" draggable="${canReorder ? "true" : "false"}" data-template-card="${esc(item.id)}" data-template-card-category="${esc(item.c)}">
         <div class="template-top">
           <div>
             <span class="template-kind">${esc(templateCategories[item.c].label)}</span>
             <h3>${esc(item.title)}</h3>
           </div>
-          <span class="template-id">${esc(item.id)}</span>
+          <div class="template-tools">
+            ${isEdited ? '<span class="edited-mark">изменено</span>' : ""}
+            <span class="template-id">${esc(item.id)}</span>
+          </div>
         </div>
         <p class="template-text">${esc(templateText(item))}</p>
         <div class="template-foot">
-          <small>${hasVariables ? "Поля подставятся при копировании" : "Можно копировать без правок"}</small>
-          <button class="copy" type="button" data-template-copy="${esc(item.id)}" aria-label="Скопировать ответ: ${esc(item.title)}">Копировать</button>
+          <div class="reorder-controls">
+            <span class="drag-handle" title="Перетащить карточку" aria-hidden="true">⠿</span>
+            <button class="icon-button" type="button" data-template-move="up" data-template-id="${esc(item.id)}" aria-label="Переместить выше" title="Выше" ${!canReorder || position <= 0 ? "disabled" : ""}>↑</button>
+            <button class="icon-button" type="button" data-template-move="down" data-template-id="${esc(item.id)}" aria-label="Переместить ниже" title="Ниже" ${!canReorder || position === order.length - 1 ? "disabled" : ""}>↓</button>
+          </div>
+          <div class="template-actions">
+            <button class="edit-button" type="button" data-template-edit="${esc(item.id)}">Править</button>
+            <button class="copy" type="button" data-template-copy="${esc(item.id)}" aria-label="Скопировать ответ: ${esc(item.title)}">Копировать</button>
+          </div>
         </div>
       </article>`;
     }
@@ -881,7 +1002,7 @@
       templateCount.textContent = `${visible.length} ${plural(visible.length, "ответ", "ответа", "ответов")}`;
       templateEmpty.style.display = visible.length ? "none" : "block";
       templateContent.innerHTML = Object.entries(templateCategories).map(([key, category]) => {
-        const items = visible.filter(item => item.c === key);
+        const items = orderedTemplateItems(key, visible.filter(item => item.c === key));
         if (!items.length) return "";
         return `<section class="group">
           <h3 class="group-title">${esc(category.label)} · ${items.length}</h3>
@@ -902,6 +1023,74 @@
       setTemplateCategoryButtons();
       renderTemplates();
       templateSearch.focus();
+    }
+
+    function moveTemplate(id, direction) {
+      if (normalize(templateState.query)) {
+        showToast("Сначала очистите поиск");
+        return;
+      }
+      const item = templates.find(template => template.id === id);
+      if (!item) return;
+      const order = getTemplateOrder(item.c);
+      const from = order.indexOf(id);
+      const to = direction === "up" ? from - 1 : from + 1;
+      if (from < 0 || to < 0 || to >= order.length) return;
+      [order[from], order[to]] = [order[to], order[from]];
+      templatePrefs.order[item.c] = order;
+      const saved = saveTemplatePrefs();
+      renderTemplates();
+      const nextButton = templateContent.querySelector(`[data-template-move="${direction}"][data-template-id="${id}"]`);
+      if (nextButton) nextButton.focus();
+      showToast(saved ? "Порядок сохранён" : "Порядок сохранён до перезагрузки");
+    }
+
+    function saveEditedTemplate(id) {
+      const card = templateContent.querySelector(`[data-template-card="${id}"]`);
+      const item = templates.find(template => template.id === id);
+      if (!card || !item) return;
+      const title = card.querySelector("[data-edit-title]").value.trim();
+      const text = card.querySelector("[data-edit-text]").value.trim();
+      if (!title || !text) {
+        showToast("Заполните название и текст");
+        return;
+      }
+      item.title = title;
+      item.text = text;
+      templatePrefs.edits[id] = { title, text };
+      const saved = saveTemplatePrefs();
+      editingTemplateId = null;
+      renderTemplates();
+      showToast(saved ? "Изменения сохранены" : "Сохранено только до перезагрузки");
+    }
+
+    function restoreTemplate(id) {
+      const item = templates.find(template => template.id === id);
+      const original = templateOriginals.get(id);
+      if (!item || !original) return;
+      item.title = original.title;
+      item.text = original.text;
+      delete templatePrefs.edits[id];
+      const saved = saveTemplatePrefs();
+      editingTemplateId = null;
+      renderTemplates();
+      showToast(saved ? "Исходный ответ восстановлен" : "Восстановлено только до перезагрузки");
+    }
+
+    function resetTemplateCustomization() {
+      if (!window.confirm("Вернуть исходные тексты и порядок всех шаблонных ответов? Ваши правки в этом браузере будут удалены.")) return;
+      templatePrefs = { edits: {}, order: {} };
+      saveTemplatePrefs();
+      for (const item of templates) {
+        const original = templateOriginals.get(item.id);
+        if (original) {
+          item.title = original.title;
+          item.text = original.text;
+        }
+      }
+      editingTemplateId = null;
+      renderTemplates();
+      showToast("Исходные ответы и порядок восстановлены");
     }
 
     function setView(view, updateHistory = true) {
@@ -990,12 +1179,95 @@
       renderTemplates();
       templateFields[0].focus();
     });
+    document.getElementById("resetTemplateCustom").addEventListener("click", resetTemplateCustomization);
     templateFields.forEach(field => field.addEventListener("input", renderTemplates));
     templateContent.addEventListener("click", event => {
-      const button = event.target.closest("[data-template-copy]");
-      if (!button) return;
-      const item = templates.find(template => template.id === button.dataset.templateCopy);
-      if (item) copyText(templateText(item), button, "Ответ скопирован");
+      const copyButton = event.target.closest("[data-template-copy]");
+      if (copyButton) {
+        const item = templates.find(template => template.id === copyButton.dataset.templateCopy);
+        if (item) copyText(templateText(item), copyButton, "Ответ скопирован");
+        return;
+      }
+      const editButton = event.target.closest("[data-template-edit]");
+      if (editButton) {
+        editingTemplateId = editButton.dataset.templateEdit;
+        renderTemplates();
+        const area = templateContent.querySelector("[data-edit-text]");
+        if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
+        return;
+      }
+      const saveButton = event.target.closest("[data-template-save]");
+      if (saveButton) {
+        saveEditedTemplate(saveButton.dataset.templateSave);
+        return;
+      }
+      const cancelButton = event.target.closest("[data-template-cancel]");
+      if (cancelButton) {
+        editingTemplateId = null;
+        renderTemplates();
+        return;
+      }
+      const restoreButton = event.target.closest("[data-template-restore]");
+      if (restoreButton) {
+        restoreTemplate(restoreButton.dataset.templateRestore);
+        return;
+      }
+      const moveButton = event.target.closest("[data-template-move]");
+      if (moveButton && !moveButton.disabled) {
+        moveTemplate(moveButton.dataset.templateId, moveButton.dataset.templateMove);
+      }
+    });
+
+    templateContent.addEventListener("dragstart", event => {
+      const card = event.target.closest("[data-template-card]");
+      if (!card || editingTemplateId || normalize(templateState.query)) {
+        event.preventDefault();
+        return;
+      }
+      draggedTemplateId = card.dataset.templateCard;
+      card.classList.add("dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", draggedTemplateId);
+    });
+
+    templateContent.addEventListener("dragover", event => {
+      const targetCard = event.target.closest("[data-template-card]");
+      if (!targetCard || !draggedTemplateId) return;
+      const source = templates.find(item => item.id === draggedTemplateId);
+      const target = templates.find(item => item.id === targetCard.dataset.templateCard);
+      if (!source || !target || source.c !== target.c || source.id === target.id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      templateContent.querySelectorAll(".drag-over").forEach(card => card.classList.remove("drag-over"));
+      targetCard.classList.add("drag-over");
+    });
+
+    templateContent.addEventListener("drop", event => {
+      const targetCard = event.target.closest("[data-template-card]");
+      if (!targetCard || !draggedTemplateId) return;
+      const source = templates.find(item => item.id === draggedTemplateId);
+      const target = templates.find(item => item.id === targetCard.dataset.templateCard);
+      if (!source || !target || source.c !== target.c || source.id === target.id) return;
+      event.preventDefault();
+      const order = getTemplateOrder(source.c);
+      const from = order.indexOf(source.id);
+      if (from >= 0) order.splice(from, 1);
+      const rect = targetCard.getBoundingClientRect();
+      const placeAfter = event.clientY > rect.top + rect.height / 2;
+      const targetIndex = order.indexOf(target.id);
+      order.splice(targetIndex + (placeAfter ? 1 : 0), 0, source.id);
+      templatePrefs.order[source.c] = order;
+      const saved = saveTemplatePrefs();
+      draggedTemplateId = null;
+      renderTemplates();
+      showToast(saved ? "Порядок сохранён" : "Порядок сохранён до перезагрузки");
+    });
+
+    templateContent.addEventListener("dragend", () => {
+      draggedTemplateId = null;
+      templateContent.querySelectorAll(".dragging, .drag-over").forEach(card => {
+        card.classList.remove("dragging", "drag-over");
+      });
     });
 
     document.addEventListener("keydown", event => {
@@ -1019,6 +1291,7 @@
     document.getElementById("templateTabMeta").textContent = `${templateTotal} · поиск, подстановка и копирование`;
     setCategoryButtons();
     render();
+    applyTemplateEdits();
     setTemplateCategoryButtons();
     renderTemplates();
     setView(location.hash === "#answers" ? "templates" : "commands", false);
