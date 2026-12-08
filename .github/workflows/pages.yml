@@ -3,6 +3,7 @@ name: Deploy site to GitHub Pages
 on:
   push:
     branches:
+      - main
       - arena/cc8019c2-russiaonline
   workflow_dispatch:
 
@@ -18,8 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # Отдельное окружение без привязки к main: публикуем именно текущую ветку.
-    # actions/deploy-pages допускает имя, отличное от github-pages.
+    # Публикуем из main и из рабочей ветки этой сессии.
     environment:
       name: pages-production
       url: ${{ steps.deployment.outputs.page_url }}
