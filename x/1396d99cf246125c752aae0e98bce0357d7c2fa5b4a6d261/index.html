@@ -185,33 +185,30 @@
     .template-search-panel .filters { padding-bottom: 1px; }
     .template-search-panel .quick { padding: 10px 1px 1px; }
     .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
-    .template-card { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(150deg, rgba(17,27,42,.96), rgba(11,18,29,.96)); }
+    .template-card { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: linear-gradient(150deg, rgba(17,27,42,.96), rgba(11,18,29,.96)); }
+    .template-card:not(.editing) { cursor: pointer; }
     .template-card:hover { border-color: #39516f; }
+    .template-card.copied { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(100,223,202,.14); }
+    .template-card.copied::after { content: "Скопировано ✓"; position: absolute; right: 14px; bottom: 11px; color: var(--cyan); font-size: 11px; font-weight: 800; animation: copyFade 1.4s ease both; }
+    @keyframes copyFade { 0% { opacity: 0; transform: translateY(3px); } 15%, 70% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; } }
     .template-top { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
     .template-top h3 { margin: 5px 0 0; color: #e6efff; font-size: 16px; line-height: 1.35; }
     .template-kind { color: var(--cyan); font-size: 10px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
     .template-id { flex: 0 0 auto; color: #60758f; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .template-text { flex: 1; margin: 0; color: #d2dce9; white-space: pre-line; overflow-wrap: anywhere; }
-    .template-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 2px; }
-    .template-foot small { color: #71869e; }
-    .template-foot .copy { flex: 0 0 auto; }
     .template-tools { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
     .edited-mark { border: 1px solid rgba(100,223,202,.3); border-radius: 999px; padding: 1px 6px; color: var(--cyan); font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
-    .reorder-controls, .template-actions { display: flex; align-items: center; gap: 6px; }
-    .drag-handle { display: inline-flex; align-items: center; justify-content: center; width: 27px; height: 28px; border: 1px dashed #344760; border-radius: 8px; color: #8fa6bf; font-size: 18px; line-height: 1; user-select: none; }
-    .template-card[draggable="true"] .drag-handle { cursor: grab; }
-    .template-card[draggable="true"] .drag-handle:active { cursor: grabbing; }
-    .icon-button, .edit-button, .secondary-button {
+    .edit-icon { width: 30px; height: 30px; display: inline-grid; place-items: center; flex: 0 0 auto; border: 1px solid #2b405c; border-radius: 8px; background: #132136; color: #b8d3f5; cursor: pointer; padding: 0; }
+    .edit-icon:hover { border-color: #5683bf; color: white; background: #182a43; }
+    .edit-icon svg { width: 15px; height: 15px; }
+    .secondary-button {
       border: 1px solid #2b405c; background: #132136; border-radius: 8px; color: #b8d3f5;
-      cursor: pointer; font-size: 12px;
+      cursor: pointer; font-size: 12px; padding: 5px 9px;
     }
-    .icon-button { width: 28px; height: 28px; padding: 0; line-height: 1; }
-    .edit-button, .secondary-button { padding: 5px 9px; }
-    .icon-button:hover, .edit-button:hover, .secondary-button:hover { border-color: #5683bf; color: white; }
-    .icon-button:disabled { opacity: .28; cursor: default; border-color: #26364a; color: #71869e; }
+    .secondary-button:hover { border-color: #5683bf; color: white; }
     .template-card.dragging { opacity: .45; }
     .template-card.drag-over { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(100,223,202,.16); }
-    .template-card.editing { border-color: rgba(100,223,202,.55); }
+    .template-card.editing { border-color: rgba(100,223,202,.55); cursor: default; }
     .edit-field { display: grid; gap: 5px; color: var(--muted); font-size: 11px; font-weight: 750; }
     .edit-field input, .edit-field textarea {
       width: 100%; border: 1px solid #2a3c56; border-radius: 10px; background: #0e1725;
@@ -231,8 +228,6 @@
       .template-grid { grid-template-columns: 1fr; }
       .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .template-data-head { flex-direction: column; gap: 7px; }
-      .template-foot { align-items: flex-end; flex-wrap: wrap; }
-      .template-actions { flex-wrap: wrap; }
     }
     footer { border-top: 1px solid var(--line); padding: 24px 0 42px; color: var(--muted); font-size: 13px; }
     .toast { position: fixed; left: 50%; bottom: 24px; z-index: 50; transform: translate(-50%, 15px); background: #e7fff8; color: #092219; padding: 10px 16px; border-radius: 999px; font-weight: 750; opacity: 0; pointer-events: none; transition: .2s ease; box-shadow: var(--shadow); }
@@ -258,7 +253,7 @@
     @media print {
       :root { --text: #111; --muted: #444; --line: #bbb; --panel: #fff; }
       body { background: white; color: #111; font-size: 11px; }
-      .toolbar, .hero-actions, .copy, .quick, .notice, .view-tabs, .template-data, .template-search-panel, .reorder-controls, .template-actions { display: none !important; }
+      .toolbar, .hero-actions, .copy, .quick, .notice, .view-tabs, .template-data, .template-search-panel, .edit-icon { display: none !important; }
       .wrap { width: 100%; }
       .hero { padding: 0 0 14px; }
       .grid, .template-grid { grid-template-columns: repeat(2, 1fr); }
@@ -504,7 +499,7 @@
             <input id="tplDetail" type="text" autocomplete="off" placeholder="что именно произошло" data-template-field="detail">
           </div>
         </div>
-        <p class="template-local-note">Перетаскивайте карточки за ⠿ или перемещайте их стрелками ↑ ↓. Кнопка «Править» меняет название и текст. Порядок и правки сохраняются только в этом браузере.</p>
+        <p class="template-local-note">Нажмите на карточку, чтобы скопировать текст. Перетаскивайте её, чтобы изменить порядок. Карандаш справа сверху открывает редактирование. Правки и порядок сохраняются только в этом браузере.</p>
       </div>
 
       <div class="template-search-panel">
@@ -754,6 +749,7 @@
     let templatePrefs = loadTemplatePrefs();
     let editingTemplateId = null;
     let draggedTemplateId = null;
+    let suppressTemplateClickUntil = 0;
     const content = document.getElementById("content");
     const empty = document.getElementById("empty");
     const resultCount = document.getElementById("resultCount");
@@ -847,15 +843,22 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
     }
+    async function writeClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+      const area = document.createElement("textarea");
+      area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
+      document.body.appendChild(area); area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      if (!copied) throw new Error("copy failed");
+    }
+
     async function copyText(text, button, successMessage) {
       try {
-        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
-        else {
-          const area = document.createElement("textarea");
-          area.value = text; area.style.position = "fixed"; area.style.opacity = "0";
-          document.body.appendChild(area); area.select();
-          document.execCommand("copy"); area.remove();
-        }
+        await writeClipboard(text);
         if (!button.dataset.defaultLabel) button.dataset.defaultLabel = button.textContent;
         button.classList.add("done"); button.textContent = "Скопировано";
         showToast(successMessage || text);
@@ -863,6 +866,20 @@
           button.classList.remove("done");
           button.textContent = button.dataset.defaultLabel;
         }, 1700);
+      } catch (_) {
+        showToast("Не удалось скопировать");
+      }
+    }
+
+    async function copyTemplateCard(item, card) {
+      try {
+        await writeClipboard(templateText(item));
+        card.classList.remove("copied");
+        void card.offsetWidth;
+        card.classList.add("copied");
+        clearTimeout(card.copyTimer);
+        card.copyTimer = setTimeout(() => card.classList.remove("copied"), 1450);
+        showToast("Ответ скопирован");
       } catch (_) {
         showToast("Не удалось скопировать");
       }
@@ -969,9 +986,7 @@
       }
 
       const canReorder = !normalize(templateState.query);
-      const order = getTemplateOrder(item.c);
-      const position = order.indexOf(item.id);
-      return `<article class="template-card" draggable="${canReorder ? "true" : "false"}" data-template-card="${esc(item.id)}" data-template-card-category="${esc(item.c)}">
+      return `<article class="template-card" draggable="${canReorder ? "true" : "false"}" data-template-card="${esc(item.id)}" data-template-card-category="${esc(item.c)}" title="Нажмите, чтобы скопировать. Перетащите, чтобы изменить порядок.">
         <div class="template-top">
           <div>
             <span class="template-kind">${esc(templateCategories[item.c].label)}</span>
@@ -980,20 +995,12 @@
           <div class="template-tools">
             ${isEdited ? '<span class="edited-mark">изменено</span>' : ""}
             <span class="template-id">${esc(item.id)}</span>
+            <button class="edit-icon" type="button" data-template-edit="${esc(item.id)}" aria-label="Редактировать ответ: ${esc(item.title)}" title="Редактировать">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+            </button>
           </div>
         </div>
         <p class="template-text">${esc(templateText(item))}</p>
-        <div class="template-foot">
-          <div class="reorder-controls">
-            <span class="drag-handle" title="Перетащить карточку" aria-hidden="true">⠿</span>
-            <button class="icon-button" type="button" data-template-move="up" data-template-id="${esc(item.id)}" aria-label="Переместить выше" title="Выше" ${!canReorder || position <= 0 ? "disabled" : ""}>↑</button>
-            <button class="icon-button" type="button" data-template-move="down" data-template-id="${esc(item.id)}" aria-label="Переместить ниже" title="Ниже" ${!canReorder || position === order.length - 1 ? "disabled" : ""}>↓</button>
-          </div>
-          <div class="template-actions">
-            <button class="edit-button" type="button" data-template-edit="${esc(item.id)}">Править</button>
-            <button class="copy" type="button" data-template-copy="${esc(item.id)}" aria-label="Скопировать ответ: ${esc(item.title)}">Копировать</button>
-          </div>
-        </div>
       </article>`;
     }
 
@@ -1023,26 +1030,6 @@
       setTemplateCategoryButtons();
       renderTemplates();
       templateSearch.focus();
-    }
-
-    function moveTemplate(id, direction) {
-      if (normalize(templateState.query)) {
-        showToast("Сначала очистите поиск");
-        return;
-      }
-      const item = templates.find(template => template.id === id);
-      if (!item) return;
-      const order = getTemplateOrder(item.c);
-      const from = order.indexOf(id);
-      const to = direction === "up" ? from - 1 : from + 1;
-      if (from < 0 || to < 0 || to >= order.length) return;
-      [order[from], order[to]] = [order[to], order[from]];
-      templatePrefs.order[item.c] = order;
-      const saved = saveTemplatePrefs();
-      renderTemplates();
-      const nextButton = templateContent.querySelector(`[data-template-move="${direction}"][data-template-id="${id}"]`);
-      if (nextButton) nextButton.focus();
-      showToast(saved ? "Порядок сохранён" : "Порядок сохранён до перезагрузки");
     }
 
     function saveEditedTemplate(id) {
@@ -1182,12 +1169,6 @@
     document.getElementById("resetTemplateCustom").addEventListener("click", resetTemplateCustomization);
     templateFields.forEach(field => field.addEventListener("input", renderTemplates));
     templateContent.addEventListener("click", event => {
-      const copyButton = event.target.closest("[data-template-copy]");
-      if (copyButton) {
-        const item = templates.find(template => template.id === copyButton.dataset.templateCopy);
-        if (item) copyText(templateText(item), copyButton, "Ответ скопирован");
-        return;
-      }
       const editButton = event.target.closest("[data-template-edit]");
       if (editButton) {
         editingTemplateId = editButton.dataset.templateEdit;
@@ -1212,10 +1193,12 @@
         restoreTemplate(restoreButton.dataset.templateRestore);
         return;
       }
-      const moveButton = event.target.closest("[data-template-move]");
-      if (moveButton && !moveButton.disabled) {
-        moveTemplate(moveButton.dataset.templateId, moveButton.dataset.templateMove);
-      }
+      if (Date.now() < suppressTemplateClickUntil) return;
+      if (event.target.closest("button, input, textarea, label, a")) return;
+      const card = event.target.closest("[data-template-card]");
+      if (!card || card.classList.contains("editing")) return;
+      const item = templates.find(template => template.id === card.dataset.templateCard);
+      if (item) copyTemplateCard(item, card);
     });
 
     templateContent.addEventListener("dragstart", event => {
@@ -1225,6 +1208,7 @@
         return;
       }
       draggedTemplateId = card.dataset.templateCard;
+      suppressTemplateClickUntil = Infinity;
       card.classList.add("dragging");
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", draggedTemplateId);
@@ -1259,12 +1243,14 @@
       templatePrefs.order[source.c] = order;
       const saved = saveTemplatePrefs();
       draggedTemplateId = null;
+      suppressTemplateClickUntil = Date.now() + 400;
       renderTemplates();
       showToast(saved ? "Порядок сохранён" : "Порядок сохранён до перезагрузки");
     });
 
     templateContent.addEventListener("dragend", () => {
       draggedTemplateId = null;
+      suppressTemplateClickUntil = Date.now() + 400;
       templateContent.querySelectorAll(".dragging, .drag-over").forEach(card => {
         card.classList.remove("dragging", "drag-over");
       });
