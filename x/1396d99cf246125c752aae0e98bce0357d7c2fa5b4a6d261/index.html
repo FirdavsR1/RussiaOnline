@@ -474,6 +474,9 @@
           </div>
           <div class="template-data-actions">
             <button class="text-button" id="clearTemplateData" type="button">Очистить поля</button>
+            <button class="text-button" id="exportTemplatePrefs" type="button">Скачать мои правки</button>
+            <button class="text-button" id="importTemplatePrefsButton" type="button">Загрузить правки</button>
+            <input id="importTemplatePrefs" type="file" accept="application/json,.json" hidden>
             <button class="text-button" id="resetTemplateCustom" type="button">Сбросить порядок и правки</button>
           </div>
         </div>
@@ -499,7 +502,7 @@
             <input id="tplDetail" type="text" autocomplete="off" placeholder="что именно произошло" data-template-field="detail">
           </div>
         </div>
-        <p class="template-local-note">Нажмите на карточку, чтобы скопировать текст. Перетаскивайте её, чтобы изменить порядок. Карандаш справа сверху открывает редактирование. Правки и порядок сохраняются только в этом браузере.</p>
+        <p class="template-local-note">Нажмите на карточку, чтобы скопировать текст. Перетаскивайте её, чтобы изменить порядок. Карандаш справа сверху открывает редактирование. Правки сохраняются только в этом браузере. Кнопка «Скачать мои правки» создаёт файл: отправьте его мне, чтобы закрепить ваши тексты и порядок в самой памятке.</p>
       </div>
 
       <div class="template-search-panel">
@@ -1064,10 +1067,7 @@
       showToast(saved ? "Исходный ответ восстановлен" : "Восстановлено только до перезагрузки");
     }
 
-    function resetTemplateCustomization() {
-      if (!window.confirm("Вернуть исходные тексты и порядок всех шаблонных ответов? Ваши правки в этом браузере будут удалены.")) return;
-      templatePrefs = { edits: {}, order: {} };
-      saveTemplatePrefs();
+    function restoreOriginalTemplateTexts() {
       for (const item of templates) {
         const original = templateOriginals.get(item.id);
         if (original) {
@@ -1075,9 +1075,76 @@
           item.text = original.text;
         }
       }
+    }
+
+    function resetTemplateCustomization() {
+      if (!window.confirm("Вернуть исходные тексты и порядок всех шаблонных ответов? Ваши правки в этом браузере будут удалены.")) return;
+      templatePrefs = { edits: {}, order: {} };
+      saveTemplatePrefs();
+      restoreOriginalTemplateTexts();
       editingTemplateId = null;
       renderTemplates();
       showToast("Исходные ответы и порядок восстановлены");
+    }
+
+    function exportTemplatePrefs() {
+      const payload = {
+        type: "russiaonline-template-prefs",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        edits: templatePrefs.edits,
+        order: templatePrefs.order
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `russiaonline-template-prefs-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("Файл с правками скачан");
+    }
+
+    function readFileAsText(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("read failed"));
+        reader.readAsText(file);
+      });
+    }
+
+    async function importTemplatePrefsFile(file) {
+      if (!file) return;
+      try {
+        const data = JSON.parse(await readFileAsText(file));
+        if (!data || data.type !== "russiaonline-template-prefs") throw new Error("wrong file");
+        const edits = {};
+        const order = {};
+        for (const [id, edit] of Object.entries(data.edits || {})) {
+          if (!templateOriginals.has(id) || !edit || typeof edit.title !== "string" || typeof edit.text !== "string") continue;
+          edits[id] = { title: edit.title.slice(0, 180), text: edit.text.slice(0, 4000) };
+        }
+        for (const [category, ids] of Object.entries(data.order || {})) {
+          if (!templateCategories[category] || !Array.isArray(ids)) continue;
+          const valid = ids.filter(id => {
+            const item = templates.find(template => template.id === id);
+            return item && item.c === category;
+          });
+          order[category] = [...new Set(valid)];
+        }
+        templatePrefs = { edits, order };
+        const saved = saveTemplatePrefs();
+        restoreOriginalTemplateTexts();
+        applyTemplateEdits();
+        editingTemplateId = null;
+        renderTemplates();
+        showToast(saved ? "Правки загружены" : "Загружено только до перезагрузки");
+      } catch (_) {
+        showToast("Не удалось прочитать файл правок");
+      }
     }
 
     function setView(view, updateHistory = true) {
@@ -1167,6 +1234,15 @@
       templateFields[0].focus();
     });
     document.getElementById("resetTemplateCustom").addEventListener("click", resetTemplateCustomization);
+    document.getElementById("exportTemplatePrefs").addEventListener("click", exportTemplatePrefs);
+    document.getElementById("importTemplatePrefsButton").addEventListener("click", () => {
+      document.getElementById("importTemplatePrefs").click();
+    });
+    document.getElementById("importTemplatePrefs").addEventListener("change", event => {
+      const file = event.target.files && event.target.files[0];
+      importTemplatePrefsFile(file);
+      event.target.value = "";
+    });
     templateFields.forEach(field => field.addEventListener("input", renderTemplates));
     templateContent.addEventListener("click", event => {
       const editButton = event.target.closest("[data-template-edit]");
