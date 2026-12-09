@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Main · Мои ответы и команды · 1–2 lvl</title>
+  <style>
+    :root {
+      --bg: #070b12;
+      --panel: #0d1420;
+      --panel-2: #111b2a;
+      --line: #213149;
+      --text: #edf4ff;
+      --muted: #94a6bd;
+      --blue: #83afff;
+      --cyan: #64dfca;
+      --amber: #ffc777;
+      --rose: #ff9eae;
+      --green: #91e7ad;
+      --shadow: 0 18px 55px rgba(0,0,0,.28);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 8% -10%, rgba(77,117,190,.16), transparent 32rem),
+        radial-gradient(circle at 95% 4%, rgba(48,160,145,.08), transparent 26rem),
+        var(--bg);
+      color: var(--text);
+      font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+    }
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+    [hidden] { display: none !important; }
+    .wrap { width: min(1220px, calc(100% - 36px)); margin: 0 auto; }
+    .hero { padding: 30px 0 20px; }
+    .eyebrow { color: var(--cyan); font-size: 11px; font-weight: 850; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 9px 0 7px; font-size: clamp(29px, 4vw, 44px); line-height: 1.08; letter-spacing: -.035em; }
+    .lead { max-width: 740px; margin: 0; color: var(--muted); font-size: 15px; }
+    .view-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 20px; }
+    .view-tab {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+      padding: 12px 15px; border: 1px solid var(--line); border-radius: 13px;
+      background: rgba(13,20,32,.82); cursor: pointer; text-align: left;
+    }
+    .view-tab span { font-size: 15px; font-weight: 800; }
+    .view-tab small { color: var(--muted); font-size: 11px; }
+    .view-tab.active { border-color: rgba(100,223,202,.58); background: rgba(30,67,69,.42); }
+    .view-tab.active span { color: var(--cyan); }
+
+    .toolbar { position: sticky; top: 0; z-index: 20; padding: 10px 0; background: rgba(7,11,18,.93); backdrop-filter: blur(16px); border-bottom: 1px solid rgba(33,49,73,.85); }
+    .search-row { display: grid; grid-template-columns: 1fr auto; gap: 9px; }
+    .search-box { position: relative; }
+    .search-box svg { position: absolute; left: 13px; top: 50%; width: 17px; height: 17px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    #search, #answerSearch { width: 100%; height: 42px; border: 1px solid #2a3c56; background: #0e1725; color: var(--text); outline: none; }
+    #search { padding: 0 66px 0 39px; border-radius: 11px; }
+    #search:focus, #answerSearch:focus { border-color: #6597ed; box-shadow: 0 0 0 3px rgba(104,155,238,.12); }
+    #search::placeholder, #answerSearch::placeholder { color: #73869e; }
+    .key { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 1px solid #344760; border-radius: 6px; padding: 1px 7px; color: var(--muted); font-size: 11px; }
+    .level-switch { display: flex; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); }
+    .level-switch button { border: 0; background: transparent; border-radius: 8px; padding: 6px 11px; color: var(--muted); cursor: pointer; white-space: nowrap; font-size: 12px; }
+    .level-switch button.active { background: #203451; color: #fff; }
+    .filters { display: flex; gap: 7px; overflow-x: auto; padding: 9px 0 1px; scrollbar-width: thin; }
+    .chip { flex: 0 0 auto; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
+    .chip:hover { color: var(--text); }
+    .chip.active { color: #07130e; background: var(--cyan); border-color: var(--cyan); font-weight: 800; }
+    .quick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 8px; color: var(--muted); font-size: 11px; }
+    .quick button { border: 0; border-bottom: 1px dashed #4a5d74; background: none; padding: 0; color: #b4c5d9; cursor: pointer; }
+    .quick button:hover { color: var(--cyan); }
+
+    .answers-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 23px 0 13px; }
+    .answers-head h2 { margin: 0; font-size: 23px; letter-spacing: -.025em; }
+    .answers-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .primary-button, .secondary-button, .text-button, .save-button {
+      border-radius: 9px; cursor: pointer; font-size: 12px; font-weight: 750;
+    }
+    .primary-button { border: 1px solid var(--cyan); background: var(--cyan); color: #07130e; padding: 9px 13px; white-space: nowrap; }
+    .primary-button:hover { filter: brightness(1.08); }
+    .secondary-button { border: 1px solid #2b405c; background: #132136; color: #b8d3f5; padding: 8px 11px; }
+    .secondary-button:hover { border-color: #5683bf; color: white; }
+    .text-button { border: 0; border-bottom: 1px dashed #4a5d74; background: none; color: #b4c5d9; padding: 2px 0; }
+    .text-button:hover { color: var(--cyan); }
+    .data-details { border: 1px solid var(--line); border-radius: 12px; background: rgba(13,20,32,.78); margin-bottom: 11px; }
+    .data-details summary { cursor: pointer; padding: 10px 13px; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .data-details[open] summary { border-bottom: 1px solid var(--line); }
+    .field-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; padding: 11px; }
+    .field { min-width: 0; }
+    .field label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 10px; font-weight: 700; }
+    .field input { width: 100%; height: 35px; padding: 0 9px; border: 1px solid #2a3c56; border-radius: 8px; background: #0e1725; color: var(--text); outline: none; font-size: 12px; }
+    .field input:focus { border-color: #6597ed; }
+    .answer-tools { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; margin: 12px 0; }
+    #answerSearch { height: 39px; padding: 0 12px; border-radius: 10px; font-size: 13px; }
+    #answerCount { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+    .answer-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+    .answer-card {
+      position: relative; min-width: 0; min-height: 122px; display: flex; flex-direction: column; gap: 7px;
+      padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px;
+      background: linear-gradient(150deg, rgba(17,27,42,.96), rgba(11,18,29,.96));
+    }
+    .answer-card:not(.editing) { cursor: pointer; }
+    .answer-card:not(.editing):hover { border-color: #416086; }
+    .answer-card.dragging { opacity: .45; }
+    .answer-card.drag-over { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(100,223,202,.14); }
+    .answer-card.copied { border-color: var(--cyan); box-shadow: 0 0 0 2px rgba(100,223,202,.13); }
+    .answer-card.copied::after { content: "Скопировано ✓"; position: absolute; right: 10px; bottom: 8px; color: var(--cyan); font-size: 10px; font-weight: 800; animation: copyFade 1.4s ease both; }
+    @keyframes copyFade { 0% { opacity: 0; } 15%, 70% { opacity: 1; } 100% { opacity: 0; } }
+    .answer-top { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+    .answer-top h3 { margin: 0; color: #e6efff; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+    .answer-label { color: var(--cyan); font-size: 9px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+    .answer-text {
+      margin: 0; color: #d2dce9; font-size: 12px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .answer-text.empty-text { color: #65788f; font-style: italic; }
+    .edit-icon { width: 27px; height: 27px; display: inline-grid; place-items: center; flex: 0 0 auto; border: 1px solid #2b405c; border-radius: 7px; background: #132136; color: #b8d3f5; cursor: pointer; padding: 0; }
+    .edit-icon:hover { border-color: #5683bf; color: white; }
+    .edit-icon svg { width: 13px; height: 13px; }
+    .answer-card.editing { min-height: 0; cursor: default; gap: 9px; }
+    .edit-field { display: grid; gap: 4px; color: var(--muted); font-size: 10px; font-weight: 750; }
+    .edit-field input, .edit-field textarea { width: 100%; border: 1px solid #2a3c56; border-radius: 8px; background: #0e1725; color: var(--text); padding: 8px 9px; outline: none; font-size: 12px; line-height: 1.45; }
+    .edit-field textarea { min-height: 100px; resize: vertical; }
+    .edit-field input:focus, .edit-field textarea:focus { border-color: #6597ed; }
+    .edit-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .save-button { border: 1px solid var(--cyan); background: var(--cyan); color: #07130e; padding: 6px 10px; }
+    .danger-button { border: 1px solid rgba(255,158,174,.35); background: rgba(255,158,174,.06); color: var(--rose); border-radius: 8px; padding: 6px 9px; cursor: pointer; font-size: 12px; }
+    .danger-button:hover { border-color: var(--rose); }
+
+    .result-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 19px 0 10px; color: var(--muted); font-size: 12px; }
+    #resultCount { color: var(--text); font-weight: 750; }
+    .level-section { margin: 0 0 27px; }
+    .level-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0 10px; border-bottom: 1px solid var(--line); }
+    .level-head h2 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+    .level-head p { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+    .level-tag { border-radius: 8px; padding: 4px 9px; font-weight: 850; font-size: 11px; white-space: nowrap; }
+    .level-1 { color: #07150f; background: var(--green); }
+    .level-2 { color: #161005; background: var(--amber); }
+    .group { margin-top: 16px; }
+    .group-title { margin: 0 0 7px; color: #9fb2c9; font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .09em; }
+    .command-list { border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: rgba(13,20,32,.72); }
+    .command-row {
+      display: grid; grid-template-columns: 18px minmax(92px, .24fr) minmax(118px, .3fr) minmax(0, 1fr) auto;
+      align-items: center; gap: 9px; min-height: 39px; padding: 7px 10px;
+      border-bottom: 1px solid rgba(33,49,73,.78); cursor: pointer; font-size: 12px;
+    }
+    .command-row:last-child { border-bottom: 0; }
+    .command-row:hover { background: rgba(131,175,255,.055); }
+    .command-row.copied { background: rgba(100,223,202,.09); box-shadow: inset 3px 0 var(--cyan); }
+    .command-row.dragging { opacity: .45; }
+    .command-row.drag-over { box-shadow: inset 0 2px var(--cyan); }
+    .command-grip { color: #59708b; font-size: 15px; line-height: 1; user-select: none; }
+    .command-row[draggable="true"] .command-grip { cursor: grab; }
+    .command-name { color: #d9e8ff; font: 750 13px/1.35 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+    .command-args { color: #9fb2c9; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .command-desc { color: #c6d3e3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .command-category { color: #687e96; font-size: 10px; white-space: nowrap; }
+    .command-row.service .command-name { color: var(--rose); }
+    .command-row.service .command-desc { color: #c48f9a; }
+
+    .empty { display: none; padding: 38px 18px; text-align: center; border: 1px dashed #31445e; border-radius: 14px; color: var(--muted); margin-top: 12px; }
+    .empty b { display: block; color: var(--text); font-size: 17px; margin-bottom: 4px; }
+    footer { border-top: 1px solid var(--line); margin-top: 38px; padding: 22px 0 34px; }
+    .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .footer-note { color: var(--muted); font-size: 11px; max-width: 520px; }
+    .footer-actions { display: flex; align-items: center; gap: 11px; flex-wrap: wrap; justify-content: flex-end; }
+    .toast { position: fixed; left: 50%; bottom: 22px; z-index: 50; transform: translate(-50%, 14px); background: #e7fff8; color: #092219; padding: 9px 15px; border-radius: 999px; font-weight: 750; font-size: 12px; opacity: 0; pointer-events: none; transition: .2s ease; box-shadow: var(--shadow); }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 980px) {
+      .answer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .field-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .command-row { grid-template-columns: 18px minmax(90px, .3fr) minmax(110px, .35fr) minmax(0, 1fr); }
+      .command-category { display: none; }
+    }
+    @media (max-width: 680px) {
+      .wrap { width: min(100% - 22px, 1220px); }
+      .hero { padding-top: 22px; }
+      .view-tabs { gap: 7px; }
+      .view-tab { padding: 10px 12px; }
+      .search-row { grid-template-columns: 1fr; }
+      .answer-grid { grid-template-columns: 1fr; }
+      .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .answers-head { align-items: flex-start; }
+      .answers-head h2 { font-size: 20px; }
+      .answer-tools { grid-template-columns: 1fr; gap: 6px; }
+      .command-row { grid-template-columns: 16px minmax(80px, .4fr) minmax(0, 1fr); gap: 7px; padding: 7px 8px; }
+      .command-desc { display: none; }
+      .command-args { white-space: normal; overflow: visible; }
+      .footer-inner { flex-direction: column; align-items: stretch; }
+      .footer-actions { justify-content: flex-start; }
+      .key { display: none; }
+      #search { padding-right: 12px; }
+    }
+    @media print {
+      body { background: white; color: #111; }
+      .toolbar, .view-tabs, .edit-icon, .answers-head button, .footer-actions, .answer-tools, .data-details { display: none !important; }
+      .wrap { width: 100%; }
+      .answer-grid { grid-template-columns: repeat(2, 1fr); }
+      .answer-card, .command-list { background: white; break-inside: avoid; }
+      .answer-text, .answer-top h3, .command-name, .command-desc { color: #111; }
+    }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="eyebrow">Helper Main · отдельное зеркало · 1–2 lvl</div>
+      <h1>Main · Ответы и команды</h1>
+      <p class="lead">Личные заготовки для репортов и компактный список команд. Ответы сохраняются в браузере, готовый файл можно закрепить в странице.</p>
+      <div class="view-tabs" role="tablist" aria-label="Разделы памятки">
+        <button class="view-tab active" id="templatesTab" type="button" role="tab" aria-selected="true" aria-controls="templatesView" data-view="templates">
+          <span>Ответы</span>
+          <small id="answersTabMeta">Мои шаблоны · с нуля</small>
+        </button>
+        <button class="view-tab" id="commandsTab" type="button" role="tab" aria-selected="false" aria-controls="commandsView" data-view="commands">
+          <span>Команды</span>
+          <small>73 команды · 1–2 lvl</small>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="toolbar" id="commandToolbar" hidden>
+    <div class="wrap">
+      <div class="search-row">
+        <label class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+          <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Команда, параметр или ситуация: /mute, staticId, телепорт…" aria-label="Поиск по командам">
+          <span class="key">Ctrl K</span>
+        </label>
+        <div class="level-switch" role="group" aria-label="Фильтр по уровню">
+          <button type="button" class="active" data-level="all">Все</button>
+          <button type="button" data-level="1">1 lvl</button>
+          <button type="button" data-level="2">2 lvl</button>
+        </div>
+      </div>
+      <div class="filters" id="categoryFilters" role="group" aria-label="Фильтр по назначению"></div>
+      <div class="quick">
+        <span>Быстро:</span>
+        <button type="button" data-query="телепорт">телепорт</button>
+        <button type="button" data-query="мут">мут</button>
+        <button type="button" data-query="деморган">деморган</button>
+        <button type="button" data-query="слежка">слежка</button>
+        <button type="button" data-query="esp">ESP</button>
+        <button type="button" data-query="семья">семья</button>
+        <button type="button" data-query="id">ID</button>
+        <button type="button" data-query="античит">античит</button>
+        <button type="button" id="resetSearch">сбросить</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <section id="templatesView" class="view-panel" role="tabpanel" aria-labelledby="templatesTab">
+      <div class="answers-head">
+        <div>
+          <h2>Мои ответы</h2>
+          <p>Нажмите на карточку — текст скопируется. Порядок меняется перетаскиванием.</p>
+        </div>
+        <button class="primary-button" id="addAnswer" type="button">＋ Добавить ответ</button>
+      </div>
+
+      <details class="data-details">
+        <summary>Поля для подстановки: ник, ID, срок, причина, факт</summary>
+        <div class="field-grid">
+          <div class="field"><label for="tplNick">Ник игрока</label><input id="tplNick" type="text" autocomplete="off" placeholder="Ivan Petrov" data-template-field="nick"></div>
+          <div class="field"><label for="tplId">static ID</label><input id="tplId" type="text" autocomplete="off" inputmode="numeric" placeholder="30245" data-template-field="id"></div>
+          <div class="field"><label for="tplTime">Срок / время</label><input id="tplTime" type="text" autocomplete="off" placeholder="15 минут" data-template-field="time"></div>
+          <div class="field"><label for="tplReason">Причина / пункт</label><input id="tplReason" type="text" autocomplete="off" placeholder="DM · п. 2.1" data-template-field="reason"></div>
+          <div class="field"><label for="tplDetail">Краткий факт</label><input id="tplDetail" type="text" autocomplete="off" placeholder="что произошло" data-template-field="detail"></div>
+        </div>
+      </details>
+
+      <div class="answer-tools">
+        <input id="answerSearch" type="search" autocomplete="off" spellcheck="false" placeholder="Поиск по моим ответам…" aria-label="Поиск по моим ответам">
+        <span id="answerCount" aria-live="polite">0 ответов</span>
+      </div>
+      <div id="answerContent"></div>
+      <div class="empty" id="answerEmpty">
+        <b>Здесь пока пусто</b>
+        Нажмите «Добавить ответ» и создайте первую заготовку.
+      </div>
+    </section>
+
+    <section id="commandsView" class="view-panel" role="tabpanel" aria-labelledby="commandsTab" hidden>
+      <div class="result-line">
+        <span id="resultCount" aria-live="polite">73 команды</span>
+        <span>Нажатие на строку копирует команду. Порядок меняется перетаскиванием.</span>
+      </div>
+      <div id="content"></div>
+      <div class="empty" id="empty">
+        <b>Ничего не найдено</b>
+        Попробуйте короче: <code>/ajail</code>, <code>staticId</code>, <code>машина</code>, <code>мут</code>.
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-inner">
+      <div class="footer-note">Ответы Main хранятся в этом браузере отдельно от основной памятки. Скачайте файл и отправьте его мне — я закреплю ваши тексты и порядок в самой странице.</div>
+      <div class="footer-actions">
+        <button class="primary-button" id="exportAnswers" type="button">Скачать мои ответы</button>
+        <button class="secondary-button" id="importAnswersButton" type="button">Загрузить ответы</button>
+        <input id="importAnswers" type="file" accept="application/json,.json" hidden>
+        <button class="text-button" id="clearAnswers" type="button">Очистить ответы</button>
+      </div>
+    </div>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const categories = {
+      teleport: { label: "Телепортация и перемещение", aliases: "тп телепорт goto gps метка координаты дом банкомат дименшен" },
+      vehicle: { label: "Транспорт", aliases: "машина авто тс транспорт скорость багажник" },
+      chat: { label: "Связь и админ-чат", aliases: "чат сообщение админ связь" },
+      info: { label: "Игроки, ID, ESP и мир", aliases: "игрок ид id esp информация ник объект семья" },
+      moderation: { label: "Модерация и наказания", aliases: "наказание кик мут бан варн деморган jail ганбан слежка спек невидимость" },
+      family: { label: "Семейные таймеры", aliases: "семья семейный таймер famtimer" },
+      service: { label: "Служебные и особые", aliases: "служебная service сервер античит читы" }
+    };
+
+    // Источник: переданные пользователем скриншоты команд 1–2 lvl.
+    // a — аргументы, l — уровень, g — раздел, k — служебный ключ без перевода.
+    const commands = [
+      { c:"/gh", a:"playerId", d:"Телепортирует игрока к себе", l:1, g:"teleport", t:"притянуть gethere" },
+      { c:"/getcar", a:"carId", d:"Телепортирует автомобиль к себе", l:1, g:"vehicle", t:"машина тп" },
+      { c:"/mtp", a:"", d:"Телепорт к установленной метке на карте", l:1, g:"teleport", t:"метка map" },
+      { c:"/delveh", a:"vehicleId", d:"Удаляет автомобиль по ID либо ближайший", l:1, g:"vehicle", t:"удалить машину" },
+      { c:"/toggleachat", a:"", d:"Отключение/включение админ-чата", l:1, g:"chat" },
+      { c:"/a", a:"text", d:"Сообщение в админ-чат", l:1, g:"chat", t:"а чат" },
+      { c:"/asms", a:"playerId, text", d:"Сообщение игроку", l:1, g:"chat", t:"лс личное сообщение" },
+      { c:"/dl", a:"", d:"Вкл/выкл информации об авто", l:1, g:"vehicle", t:"данные транспорт" },
+      { c:"/objdl", a:"", d:"Вкл/выкл информации об объектах", l:1, g:"info", t:"объекты" },
+      { c:"/gzdebug", a:"", d:"Включить отрисовку полигонов зелёных зон", l:1, g:"info", t:"green zone debug" },
+      { c:"/gm", a:"", d:"Режим бога", l:1, g:"moderation", t:"godmode бессмертие" },
+      { c:"/players", a:"", d:"Список игроков", l:1, g:"info", t:"онлайн список" },
+      { c:"/gs", a:"Id", d:"Получить статичный ID из динамичного", l:1, g:"info", t:"static id статик" },
+      { c:"/gid", a:"staticId", d:"Получить ID из статичного", l:1, g:"info", t:"динамик id" },
+      { c:"/id", a:"id", d:"Получить ник игрока по ID или получить ID игрока по нику", l:1, g:"info", t:"ник id" },
+      { c:"/admins", a:"", d:"Список админов онлайн", l:1, g:"info", t:"администраторы состав" },
+      { c:"/coloresp2", a:"staticId, hexColor", d:"Установить кастомный цвет ника для ESP2", l:1, g:"info", t:"цвет esp" },
+      { c:"/cesp", a:"", d:"Включить семейный ESP", l:1, g:"info", t:"семья esp" },
+      { c:"/cespcolor", a:"familyId, colorInput", d:"Установить цвет ESP для семьи", l:1, g:"info", t:"семья цвет esp" },
+      { c:"/cespclear", a:"familyId", d:"Сбросить цвет ESP для семьи", l:1, g:"info", t:"семья сброс esp" },
+      { c:"/createfamily", a:"", d:"Открыть меню создания семьи", l:1, g:"family", t:"создать семья" },
+      { c:"/advtoggle", a:"toggle", d:"Вкл/выкл отображения объявлений Weazel", l:1, g:"chat", t:"визл объявления" },
+      { c:"/esp", a:"number", d:"Включить ЕСП: 2 — login, staticId, HP; 3 — обычный ESP без speed", l:2, g:"info", t:"есп wallhack" },
+      { c:"/tpcar", a:"carId", d:"ТП к машине", l:2, g:"teleport", t:"телепорт авто" },
+      { c:"/incar", a:"carId, seat", d:"Сесть в ТС (моментально)", l:2, g:"vehicle", t:"сесть машина" },
+      { c:"/goto", a:"playerId", d:"Телепортироваться к игроку", l:2, g:"teleport", t:"тп к игроку" },
+      { c:"/gtp", a:"", d:"ТП по GPS-метке", l:2, g:"teleport", t:"gps гпс метка" },
+      { c:"/rmtp", a:"radius", d:"Телепорт игроков в радиусе к установленной администратором фиолетовой метке", l:2, g:"teleport", t:"радиус метка все игроки" },
+      { c:"/aveh", a:"", d:"Завести ближайшую машину", l:2, g:"vehicle", t:"двигатель завести" },
+      { c:"/kick", a:"staticId, reason", d:"Кикнуть игрока", l:2, g:"moderation", t:"кик disconnect" },
+      { c:"/skick", a:"staticId, reason", d:"Тихо кикнуть игрока", l:2, g:"moderation", t:"тихий кик" },
+      { c:"/mute", a:"staticId, minutes, reason", d:"Мут игрока", l:2, g:"moderation", t:"мут чат" },
+      { c:"/unmute", a:"staticId, reason", d:"Размутить игрока", l:2, g:"moderation", t:"снять мут" },
+      { c:"/fhp", a:"playerId, hp", d:"Установить HP игроку", l:2, g:"moderation", t:"здоровье хп sethp" },
+      { c:"/finv", a:"", d:"Сделать себя невидимым", l:2, g:"moderation", t:"инвиз невидимость" },
+      { c:"/chide", a:"", d:"Инвиз от читеров", l:2, g:"moderation", t:"скрытность читхантер античит читы" },
+      { c:"/spec", a:"playerId", d:"Зайти в режим слежки за игроком", l:2, g:"moderation", t:"спек слежка наблюдение" },
+      { c:"/specoff", a:"", d:"Выйти из слежки", l:2, g:"moderation", t:"выйти спек" },
+      { c:"/ajail", a:"staticId, minutes, reason", d:"Посадить игрока в деморган", l:2, g:"moderation", t:"деморган тюрьма jail" },
+      { c:"/tph", a:"houseId", d:"Телепортироваться к дому", l:2, g:"teleport", t:"дом" },
+      { c:"/tpatm", a:"atmId", d:"Телепортироваться к банкомату", l:2, g:"teleport", t:"банкомат atm" },
+      { c:"/tp", a:"posX, posY, posZ", d:"Телепортироваться по координатам", l:2, g:"teleport", t:"координаты xyz" },
+      { c:"/setdim", a:"playerId, dimension", d:"Установить игроку виртуальный мир", l:2, g:"teleport", t:"дименшен виртуальный мир" },
+      { c:"/rsetdim", a:"radius, dimension", d:"Установить дименшен игрокам в радиусе", l:2, g:"teleport", t:"радиус дименшен" },
+      { c:"/rescue", a:"playerId", d:"Реанимировать игрока", l:2, g:"moderation", t:"реанимация поднять" },
+      { c:"/pulltrunk", a:"id", d:"Вытащить игрока из багажника", l:2, g:"vehicle", t:"багажник" },
+      { c:"/near", a:"radius", d:"Получить ID игроков в радиусе", l:2, g:"info", t:"ближайшие радиус id" },
+      { c:"/mediaonline", a:"", d:"Список медиа-игроков, находящихся в онлайне", l:2, g:"info", t:"медиа партнеры онлайн" },
+      { c:"/showcheats", a:"", d:"Включать или отключать отображение читов", l:2, g:"info", t:"читы читхантер античит" },
+      { c:"/eject", a:"id", d:"Выкинуть игрока из авто", l:2, g:"vehicle", t:"вытащить машина" },
+      { c:"/lastdriver", a:"vehicleId", d:"Узнать статик последнего водителя", l:2, g:"vehicle", t:"водитель статик" },
+      { c:"/mutecheck", a:"staticId", d:"Проверить, сколько времени осталось в муте", l:2, g:"moderation", t:"проверка мут" },
+      { c:"/delobj", a:"", d:"Удалить ближайший объект (барбекю, кальян и т.д.)", l:2, g:"info", t:"объект удалить" },
+      { c:"/ajailcheck", a:"staticId", d:"Проверить, сколько времени осталось в тюрьме", l:2, g:"moderation", t:"деморган проверка ник" },
+      { c:"/bancheck", a:"staticId", d:"Проверить, сколько времени осталось в бане", l:2, g:"moderation", t:"бан проверка" },
+      { c:"/warncheck", a:"staticId", d:"Проверить предупреждения игрока", l:2, g:"moderation", t:"варн предупреждения" },
+      { c:"/removesnowman", a:"", d:"", l:2, g:"service", k:"serverCommands.commands.removesnowman" },
+      { c:"/yankton", a:"", d:"", l:2, g:"service", k:"serverCommands.commands.yankton" },
+      { c:"/gunban", a:"staticId, time, reason", d:"Заблокировать игроку доступ к оружию", l:2, g:"moderation", t:"ганбан оружие" },
+      { c:"/gunbancheck", a:"staticId", d:"Проверить, сколько времени осталось в ганбане", l:2, g:"moderation", t:"ганбан проверка" },
+      { c:"/kickgg", a:"id", d:"Кикнуть игрока с ГГ", l:2, g:"moderation", t:"кик гг" },
+      { c:"/spectate", a:"targetPlayerId", d:"", l:2, g:"service", k:"serverCommands.commands.spectate", t:"слежка спек" },
+      { c:"/spectateoff", a:"", d:"", l:2, g:"service", k:"serverCommands.commands.spectateoff", t:"выйти слежка" },
+      { c:"/checkgban", a:"staticId", d:"", l:2, g:"service", k:"serverCommands.commands.checkgban", t:"проверка gban античит" },
+      { c:"/lastac", a:"", d:"Последние античит-тревоги", l:2, g:"service", t:"античит тревоги ac" },
+      { c:"/startfamtimer", a:"adminId, radius, time", d:"Запустить семейный таймер", l:2, g:"family", t:"старт таймер" },
+      { c:"/stopfamtimer", a:"timerId", d:"Остановить семейный таймер", l:2, g:"family", t:"стоп таймер" },
+      { c:"/continuefamtimer", a:"timerId", d:"Продолжить семейный таймер", l:2, g:"family", t:"продолжить таймер" },
+      { c:"/deletefamtimer", a:"timerId", d:"Удалить семейный таймер", l:2, g:"family", t:"удалить таймер" },
+      { c:"/listfamtimers", a:"familyId", d:"Список семейных таймеров", l:2, g:"family", t:"список таймеры" },
+      { c:"/clearallfamtimer", a:"familyId", d:"Удалить все семейные таймеры", l:2, g:"family", t:"очистить все таймеры" },
+      { c:"/speedlimit", a:"staticId, speed, minutes, reason", d:"Ограничить скорость транспорта игрока", l:2, g:"vehicle", t:"спид лимит скорость" },
+      { c:"/unspeedlimit", a:"staticId, reason", d:"Снять ограничение скорости с игрока", l:2, g:"vehicle", t:"снять скорость лимит" }
+    ];
+
+    const categorySearch = {
+      teleport: "тп телепорт перемещение",
+      vehicle: "машина авто автомобиль тс транспорт",
+      chat: "чат сообщение связь",
+      info: "",
+      moderation: "наказание модерация",
+      family: "семья семейный",
+      service: "античит служебная"
+    };
+    const levelNames = { 1: "1 lvl · базовый доступ", 2: "2 lvl · расширенный доступ" };
+    const ANSWER_STORAGE_KEY = "russiaonline.privateGuide.main.answers.v1";
+    const COMMAND_STORAGE_KEY = "russiaonline.privateGuide.main.commandOrder.v1";
+
+    // Сюда будут встроены готовые ответы после получения файла от пользователя.
+    const EMBEDDED_ANSWERS = [
+      {
+            "id": "A001",
+            "title": "СТАРТ",
+            "text": "Здравствуйте, сейчас займусь вашим обращением."
+      },
+      {
+            "id": "A003",
+            "title": "НЕТ ОТВЕТА",
+            "text": "Не увидел от вас ответа, закрываю обращение."
+      },
+      {
+            "id": "A002",
+            "title": "КОНЕЦ?",
+            "text": "Могу ли ещё чем то помочь?"
+      },
+      {
+            "id": "A004",
+            "title": "Не понял сути",
+            "text": "Изложите пожалуйста суть проблемы."
+      },
+      {
+            "id": "A007",
+            "title": "Чужое наказание",
+            "text": "Не обсуждаем и не оцениваем работу/наказания других администраторов, подобные вопросы необходимо обсудить с тем, кто выдал наказание/следил за ситуацией."
+      },
+      {
+            "id": "A005",
+            "title": "Наказан без тик",
+            "text": "Игрок был наказан.\nМогу ли ещё чем то помочь?"
+      },
+      {
+            "id": "A006",
+            "title": "Минута узнаю",
+            "text": "Сейчас изучу информацию и вернусь с ответом, ожидайте."
+      },
+      {
+            "id": "A008",
+            "title": "Не успел/не увидел фулл ситуацию",
+            "text": "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете."
+      },
+      {
+            "id": "A009",
+            "title": "Не даём откат",
+            "text": "Администрация не предоставляет откаты от своего лица игрокам."
+      },
+      {
+            "id": "A010",
+            "title": "Пошел нахуй",
+            "text": "Если не согласны с моими действиями/решениями вы можете оставить жалобу в личном кабинете."
+      }
+];
+
+    const state = { level: "all", category: "all", query: "" };
+    const answerState = { query: "" };
+    const content = document.getElementById("content");
+    const empty = document.getElementById("empty");
+    const resultCount = document.getElementById("resultCount");
+    const search = document.getElementById("search");
+    const filters = document.getElementById("categoryFilters");
+    const commandToolbar = document.getElementById("commandToolbar");
+    const answerContent = document.getElementById("answerContent");
+    const answerEmpty = document.getElementById("answerEmpty");
+    const answerCount = document.getElementById("answerCount");
+    const answerSearch = document.getElementById("answerSearch");
+    const templateFields = [...document.querySelectorAll("[data-template-field]")];
+    const toast = document.getElementById("toast");
+    let toastTimer;
+    let activeView = "templates";
+    let editingAnswerId = null;
+    let answerDragId = null;
+    let commandDrag = null;
+    let suppressAnswerClickUntil = 0;
+    let suppressCommandClickUntil = 0;
+
+    function normalize(value) {
+      return String(value || "").toLowerCase().replace(/ё/g, "е")
+        .replace(/[\/_.,()\[\]{}'"`:-]+/g, " ").replace(/\s+/g, " ").trim();
+    }
+    function esc(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+    }
+    function plural(n, one, few, many) {
+      const mod10 = n % 10, mod100 = n % 100;
+      if (mod10 === 1 && mod100 !== 11) return one;
+      if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+      return many;
+    }
+    function showToast(text) {
+      toast.textContent = text;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1600);
+    }
+    async function writeClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      if (!copied) throw new Error("copy failed");
+    }
+    function readFileAsText(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("read failed"));
+        reader.readAsText(file);
+      });
+    }
+    function downloadJson(payload, filename) {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ---------- Ответы пользователя ----------
+    function sanitizeAnswer(item) {
+      if (!item || typeof item !== "object") return null;
+      const text = typeof item.text === "string" ? item.text.slice(0, 4000) : "";
+      const title = typeof item.title === "string" ? item.title.slice(0, 180) : "";
+      const id = typeof item.id === "string" && /^A[\w-]{1,30}$/.test(item.id) ? item.id : "";
+      if (!id || (!text.trim() && !title.trim())) return null;
+      return { id, title, text };
+    }
+    function loadAnswers() {
+      try {
+        const raw = localStorage.getItem(ANSWER_STORAGE_KEY);
+        if (raw === null) return null;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map(sanitizeAnswer).filter(Boolean);
+      } catch (_) {
+        return [];
+      }
+    }
+    function saveAnswers() {
+      try {
+        localStorage.setItem(ANSWER_STORAGE_KEY, JSON.stringify(answers));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    function nextAnswerId() {
+      let max = 0;
+      for (const item of answers) {
+        const match = /^A(\d+)$/.exec(item.id);
+        if (match) max = Math.max(max, Number(match[1]));
+      }
+      return `A${String(max + 1).padStart(3, "0")}`;
+    }
+    function createAnswer() {
+      return { id: nextAnswerId(), title: "", text: "" };
+    }
+    function templateText(item) {
+      let text = item.text;
+      for (const field of templateFields) {
+        const key = field.dataset.templateField;
+        const value = field.value.trim();
+        const fallback = { nick:"[ник]", id:"[static ID]", time:"[срок]", reason:"[причина / пункт]", detail:"[краткий факт]" }[key];
+        text = text.split(`{${key}}`).join(value || fallback);
+      }
+      return text;
+    }
+    function answerCard(item) {
+      if (editingAnswerId === item.id) {
+        return `<article class="answer-card editing" data-answer-id="${esc(item.id)}">
+          <span class="answer-label">Новый ответ</span>
+          <label class="edit-field">Название (необязательно)
+            <input type="text" maxlength="180" data-answer-title value="${esc(item.title)}" placeholder="Например: Приветствие">
+          </label>
+          <label class="edit-field">Текст ответа
+            <textarea maxlength="4000" data-answer-text placeholder="Введите текст, который нужно будет копировать…">${esc(item.text)}</textarea>
+          </label>
+          <div class="edit-actions">
+            <button class="save-button" type="button" data-answer-save="${esc(item.id)}">Сохранить</button>
+            <button class="secondary-button" type="button" data-answer-cancel="${esc(item.id)}">Отмена</button>
+            <button class="danger-button" type="button" data-answer-delete="${esc(item.id)}">Удалить</button>
+          </div>
+        </article>`;
+      }
+      const text = templateText(item);
+      const canDrag = !normalize(answerState.query);
+      return `<article class="answer-card" draggable="${canDrag ? "true" : "false"}" data-answer-id="${esc(item.id)}" title="Нажмите, чтобы скопировать. Перетащите, чтобы изменить порядок.">
+        <div class="answer-top">
+          <h3>${esc(item.title || "Без названия")}</h3>
+          <button class="edit-icon" type="button" data-answer-edit="${esc(item.id)}" aria-label="Редактировать ответ" title="Редактировать">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path></svg>
+          </button>
+        </div>
+        <p class="answer-text${text ? "" : " empty-text"}">${text ? esc(text) : "Пустой ответ — нажмите карандаш, чтобы заполнить."}</p>
+      </article>`;
+    }
+    function renderAnswers() {
+      const q = normalize(answerState.query);
+      const visible = answers.filter(item => {
+        if (!q) return true;
+        const haystack = normalize(`${item.title} ${item.text}`);
+        return q.split(" ").every(word => haystack.includes(word));
+      });
+      const filled = answers.filter(item => item.text.trim() || item.title.trim()).length;
+      answerCount.textContent = q
+        ? `${visible.length} из ${answers.length}`
+        : `${filled} ${plural(filled, "ответ", "ответа", "ответов")}`;
+      document.getElementById("answersTabMeta").textContent = `${filled} ${plural(filled, "ответ", "ответа", "ответов")} · мои шаблоны`;
+      answerEmpty.style.display = answers.length ? "none" : "block";
+      answerContent.innerHTML = visible.length
+        ? `<div class="answer-grid">${visible.map(answerCard).join("")}</div>`
+        : "";
+      if (answers.length && !visible.length) {
+        answerEmpty.style.display = "block";
+        answerEmpty.innerHTML = "<b>Ничего не найдено</b>Измените поисковый запрос.";
+      }
+    }
+    async function copyAnswerCard(item, card) {
+      try {
+        await writeClipboard(templateText(item));
+        card.classList.remove("copied");
+        void card.offsetWidth;
+        card.classList.add("copied");
+        clearTimeout(card.copyTimer);
+        card.copyTimer = setTimeout(() => card.classList.remove("copied"), 1450);
+        showToast("Ответ скопирован");
+      } catch (_) {
+        showToast("Не удалось скопировать");
+      }
+    }
+    function addAnswer() {
+      const item = createAnswer();
+      answers.push(item);
+      editingAnswerId = item.id;
+      renderAnswers();
+      const title = answerContent.querySelector("[data-answer-title]");
+      if (title) title.focus();
+    }
+    function saveAnswer(id) {
+      const card = answerContent.querySelector(`[data-answer-id="${id}"]`);
+      const item = answers.find(answer => answer.id === id);
+      if (!card || !item) return;
+      const title = card.querySelector("[data-answer-title]").value.trim();
+      const text = card.querySelector("[data-answer-text]").value.trim();
+      if (!text) {
+        showToast("Введите текст ответа");
+        return;
+      }
+      item.title = title;
+      item.text = text;
+      const saved = saveAnswers();
+      editingAnswerId = null;
+      renderAnswers();
+      showToast(saved ? "Ответ сохранён" : "Сохранено только до перезагрузки");
+    }
+    function cancelAnswerEdit(id) {
+      const item = answers.find(answer => answer.id === id);
+      if (item && !item.title.trim() && !item.text.trim()) {
+        answers = answers.filter(answer => answer.id !== id);
+      }
+      editingAnswerId = null;
+      renderAnswers();
+    }
+    function deleteAnswer(id) {
+      if (!window.confirm("Удалить этот ответ?")) return;
+      answers = answers.filter(answer => answer.id !== id);
+      saveAnswers();
+      editingAnswerId = null;
+      renderAnswers();
+      showToast("Ответ удалён");
+    }
+    function collectAnswers() {
+      return answers
+        .filter(item => item.text.trim())
+        .map(item => ({ id: item.id, title: item.title, text: item.text }));
+    }
+    function exportAnswers() {
+      const exported = collectAnswers();
+      if (!exported.length) {
+        showToast("Пока нет заполненных ответов");
+        return;
+      }
+      downloadJson({
+        type: "russiaonline-custom-answers",
+        version: 1,
+        variant: "main",
+        exportedAt: new Date().toISOString(),
+        answers: exported
+      }, `russiaonline-main-answers-${new Date().toISOString().slice(0, 10)}.json`);
+      showToast("Файл с ответами скачан");
+    }
+    async function importAnswersFile(file) {
+      if (!file) return;
+      try {
+        const data = JSON.parse(await readFileAsText(file));
+        if (!data || data.type !== "russiaonline-custom-answers" || !Array.isArray(data.answers)) {
+          throw new Error("wrong file");
+        }
+        const imported = data.answers.map(sanitizeAnswer).filter(Boolean);
+        answers = imported;
+        const saved = saveAnswers();
+        editingAnswerId = null;
+        renderAnswers();
+        showToast(saved ? `Загружено: ${imported.length}` : "Загружено только до перезагрузки");
+      } catch (_) {
+        showToast("Не удалось прочитать файл ответов");
+      }
+    }
+    function clearAnswers() {
+      if (!window.confirm("Удалить все ваши ответы? Это действие нельзя отменить без файла резервной копии.")) return;
+      answers = [];
+      saveAnswers();
+      editingAnswerId = null;
+      renderAnswers();
+      showToast("Все ответы удалены");
+    }
+
+    // ---------- Команды ----------
+    function commandText(item) {
+      return item.a ? `${item.c} ${item.a}` : item.c;
+    }
+    function matchesCommand(item) {
+      if (state.level !== "all" && item.l !== Number(state.level)) return false;
+      if (state.category !== "all" && item.g !== state.category) return false;
+      const q = normalize(state.query);
+      if (!q) return true;
+      const haystack = normalize([
+        item.c, item.a, item.d, item.k || "", item.t || "",
+        categorySearch[item.g], `${item.l} lvl`
+      ].join(" "));
+      return q.split(" ").every(word => haystack.includes(word));
+    }
+    function loadCommandOrder() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(COMMAND_STORAGE_KEY) || "{}");
+        return saved && typeof saved === "object" ? saved : {};
+      } catch (_) {
+        return {};
+      }
+    }
+    let commandOrder = loadCommandOrder();
+    function saveCommandOrder() {
+      try {
+        localStorage.setItem(COMMAND_STORAGE_KEY, JSON.stringify(commandOrder));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+    function getCommandGroupOrder(level, group) {
+      const allIds = commands.filter(item => item.l === level && item.g === group).map(item => item.c);
+      const key = `${level}:${group}`;
+      const saved = Array.isArray(commandOrder[key]) ? commandOrder[key].filter(id => allIds.includes(id)) : [];
+      return [...saved, ...allIds.filter(id => !saved.includes(id))];
+    }
+    function orderedCommands(level, group, items) {
+      const order = getCommandGroupOrder(level, group);
+      return items.slice().sort((a, b) => order.indexOf(a.c) - order.indexOf(b.c));
+    }
+    function commandRow(item) {
+      const canDrag = !normalize(state.query);
+      const service = Boolean(item.k);
+      return `<div class="command-row${service ? " service" : ""}" draggable="${canDrag ? "true" : "false"}" data-command-c="${esc(item.c)}" data-command-level="${item.l}" data-command-group="${esc(item.g)}" title="Нажмите, чтобы скопировать. Перетащите, чтобы изменить порядок.">
+        <span class="command-grip" aria-hidden="true">⠿</span>
+        <code class="command-name">${esc(item.c)}</code>
+        <span class="command-args">${esc(item.a || "без параметров")}</span>
+        <span class="command-desc">${service ? `${esc(item.k)} · описание не передано` : esc(item.d)}</span>
+        <span class="command-category">${esc(categories[item.g].label)}</span>
+      </div>`;
+    }
+    function renderCommands() {
+      const visible = commands.filter(matchesCommand);
+      resultCount.textContent = `${visible.length} ${plural(visible.length, "команда", "команды", "команд")}`;
+      empty.style.display = visible.length ? "none" : "block";
+      let html = "";
+      for (const level of [1, 2]) {
+        const levelItems = visible.filter(item => item.l === level);
+        if (!levelItems.length) continue;
+        const groups = Object.keys(categories).filter(group => levelItems.some(item => item.g === group));
+        html += `<section class="level-section">
+          <div class="level-head"><div><h2>${levelNames[level]}</h2><p>${levelItems.length} ${plural(levelItems.length, "команда", "команды", "команд")} в выдаче</p></div><span class="level-tag level-${level}">${level} LVL</span></div>
+          ${groups.map(group => {
+            const items = orderedCommands(level, group, levelItems.filter(item => item.g === group));
+            return `<section class="group"><h3 class="group-title">${esc(categories[group].label)}</h3><div class="command-list">${items.map(commandRow).join("")}</div></section>`;
+          }).join("")}
+        </section>`;
+      }
+      content.innerHTML = html;
+    }
+    function setCategoryButtons() {
+      const entries = [["all", "Все разделы"], ...Object.entries(categories).map(([key, value]) => [key, value.label])];
+      filters.innerHTML = entries.map(([key, label]) => `<button class="chip${state.category === key ? " active" : ""}" type="button" data-category="${key}">${esc(label)}</button>`).join("");
+    }
+    function resetCommands() {
+      state.query = "";
+      state.level = "all";
+      state.category = "all";
+      search.value = "";
+      document.querySelectorAll("[data-level]").forEach(button => button.classList.toggle("active", button.dataset.level === "all"));
+      setCategoryButtons();
+      renderCommands();
+      search.focus();
+    }
+    async function copyCommandRow(item, row) {
+      try {
+        await writeClipboard(commandText(item));
+        row.classList.add("copied");
+        setTimeout(() => row.classList.remove("copied"), 1200);
+        showToast(commandText(item));
+      } catch (_) {
+        showToast("Не удалось скопировать");
+      }
+    }
+
+    // ---------- Общие события ----------
+    function setView(view, updateHistory = true) {
+      activeView = view === "commands" ? "commands" : "templates";
+      const commandsActive = activeView === "commands";
+      document.getElementById("commandsView").hidden = !commandsActive;
+      document.getElementById("templatesView").hidden = commandsActive;
+      commandToolbar.hidden = !commandsActive;
+      document.querySelectorAll("[data-view]").forEach(button => {
+        const active = button.dataset.view === activeView;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-selected", String(active));
+        button.tabIndex = active ? 0 : -1;
+      });
+      if (updateHistory) {
+        const hash = commandsActive ? "#commands" : "#answers";
+        if (location.hash !== hash) history.pushState(null, "", hash);
+      }
+    }
+
+    search.addEventListener("input", () => { state.query = search.value; renderCommands(); });
+    document.querySelectorAll("[data-level]").forEach(button => button.addEventListener("click", () => {
+      state.level = button.dataset.level;
+      document.querySelectorAll("[data-level]").forEach(other => other.classList.toggle("active", other === button));
+      renderCommands();
+    }));
+    filters.addEventListener("click", event => {
+      const button = event.target.closest("[data-category]");
+      if (!button) return;
+      state.category = button.dataset.category;
+      setCategoryButtons();
+      renderCommands();
+    });
+    document.querySelectorAll("[data-query]").forEach(button => button.addEventListener("click", () => {
+      state.query = button.dataset.query;
+      search.value = state.query;
+      state.category = "all";
+      setCategoryButtons();
+      renderCommands();
+      search.focus();
+    }));
+    document.getElementById("resetSearch").addEventListener("click", resetCommands);
+
+    content.addEventListener("click", event => {
+      if (Date.now() < suppressCommandClickUntil) return;
+      const row = event.target.closest("[data-command-c]");
+      if (!row) return;
+      const item = commands.find(command => command.c === row.dataset.commandC);
+      if (item) copyCommandRow(item, row);
+    });
+    content.addEventListener("dragstart", event => {
+      const row = event.target.closest("[data-command-c]");
+      if (!row || normalize(state.query)) {
+        event.preventDefault();
+        return;
+      }
+      commandDrag = {
+        c: row.dataset.commandC,
+        level: Number(row.dataset.commandLevel),
+        group: row.dataset.commandGroup
+      };
+      suppressCommandClickUntil = Infinity;
+      row.classList.add("dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", commandDrag.c);
+    });
+    content.addEventListener("dragover", event => {
+      const row = event.target.closest("[data-command-c]");
+      if (!row || !commandDrag) return;
+      if (Number(row.dataset.commandLevel) !== commandDrag.level || row.dataset.commandGroup !== commandDrag.group || row.dataset.commandC === commandDrag.c) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      content.querySelectorAll(".drag-over").forEach(item => item.classList.remove("drag-over"));
+      row.classList.add("drag-over");
+    });
+    content.addEventListener("drop", event => {
+      const row = event.target.closest("[data-command-c]");
+      if (!row || !commandDrag) return;
+      if (Number(row.dataset.commandLevel) !== commandDrag.level || row.dataset.commandGroup !== commandDrag.group || row.dataset.commandC === commandDrag.c) return;
+      event.preventDefault();
+      const key = `${commandDrag.level}:${commandDrag.group}`;
+      const order = getCommandGroupOrder(commandDrag.level, commandDrag.group);
+      const from = order.indexOf(commandDrag.c);
+      if (from >= 0) order.splice(from, 1);
+      const rect = row.getBoundingClientRect();
+      const after = event.clientY > rect.top + rect.height / 2;
+      const targetIndex = order.indexOf(row.dataset.commandC);
+      order.splice(targetIndex + (after ? 1 : 0), 0, commandDrag.c);
+      commandOrder[key] = order;
+      const saved = saveCommandOrder();
+      commandDrag = null;
+      suppressCommandClickUntil = Date.now() + 400;
+      renderCommands();
+      showToast(saved ? "Порядок команд сохранён" : "Порядок сохранён до перезагрузки");
+    });
+    content.addEventListener("dragend", () => {
+      commandDrag = null;
+      suppressCommandClickUntil = Date.now() + 400;
+      content.querySelectorAll(".dragging, .drag-over").forEach(row => row.classList.remove("dragging", "drag-over"));
+    });
+
+    answerSearch.addEventListener("input", () => {
+      answerState.query = answerSearch.value;
+      renderAnswers();
+    });
+    document.getElementById("addAnswer").addEventListener("click", addAnswer);
+    templateFields.forEach(field => field.addEventListener("input", renderAnswers));
+    answerContent.addEventListener("click", event => {
+      const editButton = event.target.closest("[data-answer-edit]");
+      if (editButton) {
+        editingAnswerId = editButton.dataset.answerEdit;
+        renderAnswers();
+        const area = answerContent.querySelector("[data-answer-text]");
+        if (area) { area.focus(); area.setSelectionRange(area.value.length, area.value.length); }
+        return;
+      }
+      const saveButton = event.target.closest("[data-answer-save]");
+      if (saveButton) { saveAnswer(saveButton.dataset.answerSave); return; }
+      const cancelButton = event.target.closest("[data-answer-cancel]");
+      if (cancelButton) { cancelAnswerEdit(cancelButton.dataset.answerCancel); return; }
+      const deleteButton = event.target.closest("[data-answer-delete]");
+      if (deleteButton) { deleteAnswer(deleteButton.dataset.answerDelete); return; }
+      if (Date.now() < suppressAnswerClickUntil) return;
+      if (event.target.closest("button, input, textarea, label, a")) return;
+      const card = event.target.closest("[data-answer-id]");
+      if (!card || card.classList.contains("editing")) return;
+      const item = answers.find(answer => answer.id === card.dataset.answerId);
+      if (item) copyAnswerCard(item, card);
+    });
+    answerContent.addEventListener("dragstart", event => {
+      const card = event.target.closest("[data-answer-id]");
+      if (!card || editingAnswerId || normalize(answerState.query)) {
+        event.preventDefault();
+        return;
+      }
+      answerDragId = card.dataset.answerId;
+      suppressAnswerClickUntil = Infinity;
+      card.classList.add("dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", answerDragId);
+    });
+    answerContent.addEventListener("dragover", event => {
+      const card = event.target.closest("[data-answer-id]");
+      if (!card || !answerDragId || card.dataset.answerId === answerDragId) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      answerContent.querySelectorAll(".drag-over").forEach(item => item.classList.remove("drag-over"));
+      card.classList.add("drag-over");
+    });
+    answerContent.addEventListener("drop", event => {
+      const card = event.target.closest("[data-answer-id]");
+      if (!card || !answerDragId || card.dataset.answerId === answerDragId) return;
+      event.preventDefault();
+      const from = answers.findIndex(item => item.id === answerDragId);
+      if (from < 0) return;
+      const [moved] = answers.splice(from, 1);
+      const rect = card.getBoundingClientRect();
+      const after = event.clientY > rect.top + rect.height / 2;
+      const targetIndex = answers.findIndex(item => item.id === card.dataset.answerId);
+      answers.splice(targetIndex + (after ? 1 : 0), 0, moved);
+      const saved = saveAnswers();
+      answerDragId = null;
+      suppressAnswerClickUntil = Date.now() + 400;
+      renderAnswers();
+      showToast(saved ? "Порядок ответов сохранён" : "Порядок сохранён до перезагрузки");
+    });
+    answerContent.addEventListener("dragend", () => {
+      answerDragId = null;
+      suppressAnswerClickUntil = Date.now() + 400;
+      answerContent.querySelectorAll(".dragging, .drag-over").forEach(card => card.classList.remove("dragging", "drag-over"));
+    });
+
+    document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => setView(button.dataset.view)));
+    document.querySelector(".view-tabs").addEventListener("keydown", event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      const tabs = [...document.querySelectorAll("[data-view]")];
+      const current = tabs.indexOf(document.activeElement);
+      if (current < 0) return;
+      event.preventDefault();
+      let next;
+      if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = tabs.length - 1;
+      else next = (current + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[next].focus();
+      setView(tabs[next].dataset.view);
+    });
+    window.addEventListener("popstate", () => setView(location.hash === "#commands" ? "commands" : "templates", false));
+    document.addEventListener("keydown", event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        const target = activeView === "commands" ? search : answerSearch;
+        target.focus();
+        target.select();
+      }
+      if (event.key === "Escape" && document.activeElement === answerSearch) {
+        answerSearch.value = "";
+        answerState.query = "";
+        renderAnswers();
+      }
+      if (event.key === "Escape" && document.activeElement === search) {
+        search.value = "";
+        state.query = "";
+        renderCommands();
+      }
+    });
+
+    document.getElementById("exportAnswers").addEventListener("click", exportAnswers);
+    document.getElementById("importAnswersButton").addEventListener("click", () => document.getElementById("importAnswers").click());
+    document.getElementById("importAnswers").addEventListener("change", event => {
+      const file = event.target.files && event.target.files[0];
+      importAnswersFile(file);
+      event.target.value = "";
+    });
+    document.getElementById("clearAnswers").addEventListener("click", clearAnswers);
+
+    // При первом открытии показываем одну пустую карточку, но ничего не сохраняем,
+    // пока пользователь сам не введёт текст.
+    let answers = loadAnswers();
+    if (answers === null) {
+      answers = EMBEDDED_ANSWERS.map(sanitizeAnswer).filter(Boolean);
+      if (!answers.length) {
+        answers = [createAnswer()];
+        editingAnswerId = answers[0].id;
+      }
+    }
+    setCategoryButtons();
+    renderCommands();
+    renderAnswers();
+    setView(location.hash === "#commands" ? "commands" : "templates", false);
+  </script>
+</body>
+</html>
