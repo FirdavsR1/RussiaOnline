@@ -25,18 +25,18 @@ for item in items
     Hotstring(":T*:" . item.trigger, item.text)
 
 ; Игровые бинды. Чат должен быть закрыт перед нажатием.
-SetKeyDelay 20, 30
+SetKeyDelay -1, -1
 
 IsGameActive() {
     return WinActive("ahk_class grcWindow") || WinActive("ahk_exe GTA5.exe") || WinActive("ahk_exe GTA5_Enhanced.exe") || WinActive("ahk_exe PlayGTAV.exe") || WinActive("ahk_exe ragemp_v.exe") || WinActive("ahk_exe RAGEMP.exe")
 }
 
 SendChatCommand(command) {
-    SendEvent "{t}"
-    Sleep 250
-    SendEvent command
-    Sleep 80
-    SendEvent "{Enter}"
+    SendInput "{t}"
+    Sleep 180
+    SendInput command
+    Sleep 25
+    SendInput "{Enter}"
 }
 
 #HotIf IsGameActive()
