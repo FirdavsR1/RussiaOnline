@@ -176,6 +176,12 @@ overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE")
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
 overlay.Add("Text", "xm y+2 w280", "Шаблоны: кликни в поле ответа в обращениях")
 
+overlay.SetFont("s8 cFFC777 bold", "Segoe UI")
+statusMode := overlay.Add("Text", "xm y+5 w280", "РЕЖИМ: —")
+overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
+statusNum := overlay.Add("Text", "xm y+3 w280", "● NUM: —")
+statusTemplates := overlay.Add("Text", "xm y+2 w280", "● Шаблоны: —")
+
 for item in items {
     preview := item.text
     if (StrLen(preview) > 27)
@@ -229,8 +235,45 @@ ToggleOverlay(*) {
     }
 }
 
+RefreshOverlay(*) {
+    global statusMode, statusNum, statusTemplates, chatInputMode, reportMode
+    inGame := IsGameActive()
+    typing := IsTextInputActive()
+
+    if (reportMode && inGame)
+        mode := "ОБРАЩЕНИЯ"
+    else if (chatInputMode && inGame)
+        mode := "ЧАТ"
+    else if inGame
+        mode := "ИГРА"
+    else
+        mode := "ВНЕ ИГРЫ"
+    statusMode.Text := "РЕЖИМ: " . mode
+
+    if !inGame {
+        statusNum.Text := "● NUM: вне игры"
+        statusNum.Opt("c94A6BD")
+    } else if (chatInputMode || reportMode || typing) {
+        statusNum.Text := "● NUM: заблокированы"
+        statusNum.Opt("cFF9EAE")
+    } else {
+        statusNum.Text := "● NUM: активны"
+        statusNum.Opt("c91E7AD")
+    }
+
+    if (reportMode && inGame) {
+        statusTemplates.Text := "● Шаблоны: активны"
+        statusTemplates.Opt("c91E7AD")
+    } else {
+        statusTemplates.Text := "● Шаблоны: только в обращениях"
+        statusTemplates.Opt("c94A6BD")
+    }
+}
+
 ^!h::ToggleOverlay()
 A_TrayMenu.Add("Подсказки вкл/выкл", ToggleOverlay)
 A_IconTip := "Russia Online Helper · 10 шаблонов в обращениях"
 
 ShowOverlay()
+RefreshOverlay()
+SetTimer RefreshOverlay, 250
