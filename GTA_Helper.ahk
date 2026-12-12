@@ -172,7 +172,7 @@ overlay.BackColor := "10151D"
 overlay.MarginX := 8
 overlay.MarginY := 8
 overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
-overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE")
+overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v2.5")
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
 overlay.Add("Text", "xm y+2 w280", "Шаблоны: кликни в поле ответа в обращениях")
 
@@ -272,8 +272,9 @@ RefreshOverlay(*) {
 
 ^!h::ToggleOverlay()
 A_TrayMenu.Add("Подсказки вкл/выкл", ToggleOverlay)
-A_IconTip := "Russia Online Helper · 10 шаблонов в обращениях"
+A_IconTip := "Russia Online Helper v2.5"
 
 ShowOverlay()
 RefreshOverlay()
 SetTimer RefreshOverlay, 250
+TrayTip "GTA Helper v2.5 запущен", A_ScriptFullPath, 1
