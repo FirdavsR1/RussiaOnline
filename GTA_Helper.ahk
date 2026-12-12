@@ -3,7 +3,7 @@
 #UseHook true
 #MaxThreadsPerHotkey 1
 Persistent
-SendMode "Input"
+SendMode "Event"
 
 chatInputMode := false
 commandRunning := false
@@ -24,22 +24,8 @@ items := [
     {trigger: "!преднаруш", text: "Приветствую, Вы нарушаете 1.10 ПГО. К сожалению, если данные действия с Вашей стороны не прекратятся, то я вынужден буду выдать наказание. Настоятельно рекомендую ознакомиться с правилами проекта, спасибо за понимание."}
 ]
 
-PasteText(text, trigger, *) {
-    savedClipboard := ClipboardAll()
-    SendInput "{BS " . StrLen(trigger) . "}"
-    Sleep 20
-    A_Clipboard := text
-    if !ClipWait(1) {
-        A_Clipboard := savedClipboard
-        return
-    }
-    SendInput "^v"
-    Sleep 180
-    A_Clipboard := savedClipboard
-}
-
 for item in items
-    Hotstring(":B0*:" . item.trigger, PasteText.Bind(item.text, item.trigger))
+    Hotstring(":SE T*:" . item.trigger, item.text)
 
 ; Игровые бинды. Чат должен быть закрыт перед нажатием.
 SetKeyDelay -1, -1
@@ -49,11 +35,11 @@ IsGameActive() {
 }
 
 SendChatCommand(command) {
-    SendInput "{t}"
-    Sleep 180
-    SendInput command
-    Sleep 25
-    SendInput "{Enter}"
+    SendEvent "{t}"
+    Sleep 150
+    SendEvent "{Text}" . command
+    Sleep 20
+    SendEvent "{Enter}"
 }
 
 IsTextInputActive() {
