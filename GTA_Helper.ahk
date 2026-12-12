@@ -169,21 +169,21 @@ NumpadIns::ToggleOverlayGuarded()
 ; Полупрозрачная панель подсказок справа.
 overlay := Gui("+AlwaysOnTop +ToolWindow -Caption +E0x08000000", "Russia Online Helper")
 overlay.BackColor := "10151D"
-overlay.MarginX := 10
-overlay.MarginY := 10
-overlay.SetFont("s10 c64DFCA bold", "Segoe UI")
-overlay.Add("Text", "xm ym w306", "ПОДСКАЗКИ · RUSSIA ONLINE")
-overlay.SetFont("s8 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+3 w306", "Шаблоны: кликни в поле ответа в обращениях")
+overlay.MarginX := 8
+overlay.MarginY := 8
+overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
+overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE")
+overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
+overlay.Add("Text", "xm y+2 w280", "Шаблоны: кликни в поле ответа в обращениях")
 
 for item in items {
     preview := item.text
     if (StrLen(preview) > 27)
         preview := SubStr(preview, 1, 27) . "…"
-    overlay.SetFont("s9 cFFC777 bold", "Segoe UI")
-    overlay.Add("Text", "xm y+8 w90", item.trigger)
-    overlay.SetFont("s9 cEDF4FF norm", "Segoe UI")
-    overlay.Add("Text", "x+6 yp w210", preview)
+    overlay.SetFont("s8 cFFC777 bold", "Segoe UI")
+    overlay.Add("Text", "xm y+6 w82", item.trigger)
+    overlay.SetFont("s8 cEDF4FF norm", "Segoe UI")
+    overlay.Add("Text", "x+4 yp w194", preview)
 }
 
 bindHints := [
@@ -193,27 +193,27 @@ bindHints := [
     {trigger: "Num9", text: "AUTO ESP"},
     {trigger: "Num0", text: "Скрыть / показать подсказки"}
 ]
-overlay.SetFont("s9 c64DFCA bold", "Segoe UI")
-overlay.Add("Text", "xm y+12 w306", "БИНДЫ В ИГРЕ")
+overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
+overlay.Add("Text", "xm y+9 w280", "БИНДЫ В ИГРЕ")
 for bind in bindHints {
-    overlay.SetFont("s9 cFFC777 bold", "Segoe UI")
-    overlay.Add("Text", "xm y+8 w90", bind.trigger)
-    overlay.SetFont("s9 cEDF4FF norm", "Segoe UI")
-    overlay.Add("Text", "x+6 yp w210", bind.text)
+    overlay.SetFont("s8 cFFC777 bold", "Segoe UI")
+    overlay.Add("Text", "xm y+6 w82", bind.trigger)
+    overlay.SetFont("s8 cEDF4FF norm", "Segoe UI")
+    overlay.Add("Text", "x+4 yp w194", bind.text)
 }
 
-overlay.SetFont("s8 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+12 w306 Center", "T — чат · 4 — обращения: Num отключены")
-overlay.Add("Text", "xm y+3 w306 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
+overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
+overlay.Add("Text", "xm y+9 w280 Center", "T — чат · 4 — обращения: Num отключены")
+overlay.Add("Text", "xm y+2 w280 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
 
 ShowOverlay() {
     global overlay, overlayVisible
     MonitorGetWorkArea(, &left, &top, &right, &bottom)
-    width := 330
+    width := 300
     x := right - width - 18
     y := top + 70
     overlay.Show("x" . x . " y" . y . " w" . width . " NoActivate")
-    WinSetTransparent(51, "ahk_id " . overlay.Hwnd)  ; 20% видимости
+    WinSetTransparent(77, "ahk_id " . overlay.Hwnd)  ; 30% видимости
     WinSetExStyle("+0x20", "ahk_id " . overlay.Hwnd)  ; клики проходят сквозь панель
     overlayVisible := true
 }
