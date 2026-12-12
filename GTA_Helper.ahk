@@ -5,10 +5,12 @@
 Persistent
 SendMode "Event"
 
-helperVersion := "2.7"
+helperVersion := "2.8"
 chatInputMode := false
 reportMode := false
 commandRunning := false
+gameWasSeen := false
+gameMissingChecks := 0
 
 ; trigger — то, что печатаешь; text — то, что вставляется.
 ; Для каждого сокращения ниже дополнительно создаётся вариант для EN-раскладки:
@@ -60,6 +62,34 @@ SetKeyDelay -1, -1
 
 IsGameActive() {
     return WinActive("ahk_class grcWindow") || WinActive("ahk_exe GTA5.exe") || WinActive("ahk_exe GTA5_Enhanced.exe") || WinActive("ahk_exe PlayGTAV.exe") || WinActive("ahk_exe ragemp_v.exe") || WinActive("ahk_exe RAGEMP.exe")
+}
+
+IsGameRunning() {
+    return WinExist("ahk_class grcWindow")
+        || ProcessExist("GTA5.exe")
+        || ProcessExist("GTA5_Enhanced.exe")
+        || ProcessExist("PlayGTAV.exe")
+        || ProcessExist("ragemp_v.exe")
+        || ProcessExist("RAGEMP.exe")
+}
+
+; Если помощник запущен до игры, он сначала ждёт появления GTA.
+; После первого обнаружения игры три проверки без GTA означают выход.
+WatchGTA(*) {
+    global gameWasSeen, gameMissingChecks
+
+    if IsGameRunning() {
+        gameWasSeen := true
+        gameMissingChecks := 0
+        return
+    }
+
+    if !gameWasSeen
+        return
+
+    gameMissingChecks += 1
+    if (gameMissingChecks >= 3)
+        ExitApp
 }
 
 IsReportInputActive(*) {
@@ -196,9 +226,9 @@ overlay.BackColor := "10151D"
 overlay.MarginX := 8
 overlay.MarginY := 8
 overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
-overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v2.6")
+overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v" . helperVersion)
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+2 w280", "Шаблоны: кликни в поле ответа в обращениях")
+overlay.Add("Text", "xm y+2 w280", "Клик в ответ: !ку / !re · RU/EN")
 
 overlay.SetFont("s8 cFFC777 bold", "Segoe UI")
 statusMode := overlay.Add("Text", "xm y+5 w280", "РЕЖИМ: —")
@@ -234,7 +264,7 @@ for bind in bindHints {
 
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
 overlay.Add("Text", "xm y+9 w280 Center", "T — чат · 4 — обращения: Num отключены")
-overlay.Add("Text", "xm y+2 w280 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
+overlay.Add("Text", "xm y+2 w280 Center", "Ctrl + Alt + H — подсказки · выход вместе с GTA")
 
 CloseOldCopies() {
     currentPid := DllCall("GetCurrentProcessId", "UInt")
@@ -316,4 +346,6 @@ CloseOldCopies()
 ShowOverlay()
 RefreshOverlay()
 SetTimer RefreshOverlay, 250
+WatchGTA()
+SetTimer WatchGTA, 1000
 TrayTip("GTA Helper v" . helperVersion . " запущен", A_ScriptFullPath, 1)
