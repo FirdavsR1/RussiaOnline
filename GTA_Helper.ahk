@@ -5,7 +5,7 @@
 Persistent
 SendMode "Event"
 
-helperVersion := "2.9"
+helperVersion := "2.10"
 chatInputMode := false
 reportMode := false
 commandRunning := false
@@ -45,15 +45,20 @@ MakeEnTrigger(trigger) {
 
 PasteTemplate(text, trigger, *) {
     savedClipboard := ClipboardAll()
-    SendEvent "{BS " . StrLen(trigger) . "}"
-    Sleep 20
+
+    ; Сначала готовим чистый текстовый буфер, затем удаляем сокращение.
+    A_Clipboard := ""
+    Sleep 30
     A_Clipboard := text
     if !ClipWait(1) {
         A_Clipboard := savedClipboard
         return
     }
+
+    SendEvent "{BS " . StrLen(trigger) . "}"
+    Sleep 20
     SendEvent "^v"
-    Sleep 120
+    Sleep 200
     A_Clipboard := savedClipboard
 }
 
@@ -99,13 +104,13 @@ IsReportInputActive(*) {
 
 HotIf IsReportInputActive
 for item in items {
-    ; * — срабатывает сразу после сокращения, без пробела/Enter.
+    ; * — срабатывает сразу, Z — сбрасывает распознаватель после вставки.
     ; Без ? шаблон не перехватывает ку/re внутри обычных слов.
-    Hotstring(":B0*:" . item.trigger, PasteTemplate.Bind(item.text, item.trigger))
+    Hotstring(":ZB0*:" . item.trigger, PasteTemplate.Bind(item.text, item.trigger))
 
     enTrigger := MakeEnTrigger(item.trigger)
     if (enTrigger != item.trigger)
-        Hotstring(":B0*:" . enTrigger, PasteTemplate.Bind(item.text, enTrigger))
+        Hotstring(":ZB0*:" . enTrigger, PasteTemplate.Bind(item.text, enTrigger))
 }
 HotIf
 
@@ -150,6 +155,7 @@ ClearAllModes() {
     global chatInputMode, reportMode
     chatInputMode := false
     reportMode := false
+    Hotstring("Reset")
 }
 
 MarkChatInput() {
@@ -165,6 +171,7 @@ ToggleReportMode() {
     if (chatInputMode || IsTextInputActive())
         return
     reportMode := !reportMode
+    Hotstring("Reset")
 }
 
 RunGuarded(command) {
@@ -204,6 +211,7 @@ ToggleOverlayGuarded() {
 ~4::ToggleReportMode()
 ~F2::ToggleReportMode()
 ~Escape::ClearAllModes()
+~LButton::Hotstring("Reset")
 
 Numpad1::RunGuarded("/ctp 2578 -2025 113")
 NumpadEnd::RunGuarded("/ctp 2578 -2025 113")
