@@ -172,7 +172,7 @@ overlay.BackColor := "10151D"
 overlay.MarginX := 8
 overlay.MarginY := 8
 overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
-overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v2.5")
+overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v2.6")
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
 overlay.Add("Text", "xm y+2 w280", "Шаблоны: кликни в поле ответа в обращениях")
 
@@ -211,6 +211,20 @@ for bind in bindHints {
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
 overlay.Add("Text", "xm y+9 w280 Center", "T — чат · 4 — обращения: Num отключены")
 overlay.Add("Text", "xm y+2 w280 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
+
+CloseOldCopies() {
+    currentPid := DllCall("GetCurrentProcessId", "UInt")
+    DetectHiddenWindows true
+    for hwnd in WinGetList("ahk_class AutoHotkey") {
+        try {
+            pid := WinGetPID("ahk_id " . hwnd)
+            title := WinGetTitle("ahk_id " . hwnd)
+            if (pid != currentPid && InStr(title, "GTA_Helper"))
+                ProcessClose pid
+        }
+    }
+    DetectHiddenWindows false
+}
 
 ShowOverlay() {
     global overlay, overlayVisible
@@ -272,9 +286,10 @@ RefreshOverlay(*) {
 
 ^!h::ToggleOverlay()
 A_TrayMenu.Add("Подсказки вкл/выкл", ToggleOverlay)
-A_IconTip := "Russia Online Helper v2.5"
+A_IconTip := "Russia Online Helper v2.6"
 
+CloseOldCopies()
 ShowOverlay()
 RefreshOverlay()
 SetTimer RefreshOverlay, 250
-TrayTip "GTA Helper v2.5 запущен", A_ScriptFullPath, 1
+TrayTip "GTA Helper v2.6 запущен", A_ScriptFullPath, 1
