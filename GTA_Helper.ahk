@@ -211,8 +211,9 @@ ShowOverlay() {
     MonitorGetWorkArea(, &left, &top, &right, &bottom)
     width := 300
     x := right - width - 18
-    y := top + 70
-    overlay.Show("x" . x . " y" . y . " w" . width . " NoActivate")
+    overlay.Show("x" . x . " y" . (top + 70) . " w" . width . " NoActivate")
+    overlay.GetPos(, , , &height)
+    overlay.Move(x, bottom - height - 18)
     WinSetTransparent(77, "ahk_id " . overlay.Hwnd)  ; 30% видимости
     WinSetExStyle("+0x20", "ahk_id " . overlay.Hwnd)  ; клики проходят сквозь панель
     overlayVisible := true
