@@ -5,23 +5,41 @@
 Persistent
 SendMode "Event"
 
+helperVersion := "2.7"
 chatInputMode := false
 reportMode := false
 commandRunning := false
 
-; title — то, что печатаешь; text — то, что вставляется.
+; trigger — то, что печатаешь; text — то, что вставляется.
+; Для каждого сокращения ниже дополнительно создаётся вариант для EN-раскладки:
+; например, русские физические клавиши !ку в EN дают !re.
 items := [
-    {trigger: "ку", text: "Здравствуйте, сейчас займусь вашим обращением."},
-    {trigger: "неотв", text: "Не увидел от вас ответа, закрываю обращение."},
-    {trigger: "все", text: "Могу ли ещё чем то помочь?"},
-    {trigger: "суть", text: "Изложите пожалуйста суть проблемы."},
-    {trigger: "необсуж", text: "Не обсуждаем и не оцениваем работу/наказания других администраторов, подобные вопросы необходимо обсудить с тем, кто выдал наказание/следил за ситуацией."},
-    {trigger: "наказан", text: "Игрок был наказан.`nМогу ли ещё чем то помочь?"},
-    {trigger: "жди", text: "Сейчас изучу/уточню информацию и вернусь с ответом, ожидайте."},
-    {trigger: "несог", text: "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете."},
-    {trigger: "адмот", text: "Администрация не предоставляет откаты от своего лица игрокам."},
-    {trigger: "полсит", text: "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете."}
+    {trigger: "!ку", text: "Здравствуйте, сейчас займусь вашим обращением."},
+    {trigger: "!неотв", text: "Не увидел от вас ответа, закрываю обращение."},
+    {trigger: "!все", text: "Могу ли ещё чем то помочь?"},
+    {trigger: "!суть", text: "Изложите пожалуйста суть проблемы."},
+    {trigger: "!необсуж", text: "Не обсуждаем и не оцениваем работу/наказания других администраторов, подобные вопросы необходимо обсудить с тем, кто выдал наказание/следил за ситуацией."},
+    {trigger: "!наказан", text: "Игрок был наказан.`nМогу ли ещё чем то помочь?"},
+    {trigger: "!жди", text: "Сейчас изучу/уточню информацию и вернусь с ответом, ожидайте."},
+    {trigger: "!несог", text: "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете."},
+    {trigger: "!адмот", text: "Администрация не предоставляет откаты от своего лица игрокам."},
+    {trigger: "!полсит", text: "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете."}
 ]
+
+; Перевод сокращения по физическим клавишам ЙЦУКЕН -> QWERTY.
+; Поэтому !ку и !re вызывают один и тот же ответ.
+MakeEnTrigger(trigger) {
+    aliases := Map(
+        "й", "q", "ц", "w", "у", "e", "к", "r", "е", "t", "н", "y", "г", "u",
+        "ш", "i", "щ", "o", "з", "p", "х", "[", "ъ", "]", "ф", "a", "ы", "s",
+        "в", "d", "а", "f", "п", "g", "р", "h", "о", "j", "л", "k", "д", "l",
+        "ж", ";", "э", "'", "я", "z", "ч", "x", "с", "c", "м", "v", "и", "b",
+        "т", "n", "ь", "m", "б", ",", "ю", "."
+    )
+    for ru, en in aliases
+        trigger := StrReplace(trigger, ru, en)
+    return trigger
+}
 
 PasteTemplate(text, trigger, *) {
     savedClipboard := ClipboardAll()
@@ -50,8 +68,14 @@ IsReportInputActive(*) {
 }
 
 HotIf IsReportInputActive
-for item in items
-    Hotstring(":B0*:" . item.trigger, PasteTemplate.Bind(item.text, item.trigger))
+for item in items {
+    ; ? позволяет срабатывать после любого текста, * — без пробела/Enter после сокращения.
+    Hotstring(":B0*?:" . item.trigger, PasteTemplate.Bind(item.text, item.trigger))
+
+    enTrigger := MakeEnTrigger(item.trigger)
+    if (enTrigger != item.trigger)
+        Hotstring(":B0*?:" . enTrigger, PasteTemplate.Bind(item.text, enTrigger))
+}
 HotIf
 
 SendChatCommand(command) {
@@ -286,10 +310,10 @@ RefreshOverlay(*) {
 
 ^!h::ToggleOverlay()
 A_TrayMenu.Add("Подсказки вкл/выкл", ToggleOverlay)
-A_IconTip := "Russia Online Helper v2.6"
+A_IconTip := "Russia Online Helper v" . helperVersion
 
 CloseOldCopies()
 ShowOverlay()
 RefreshOverlay()
 SetTimer RefreshOverlay, 250
-TrayTip "GTA Helper v2.6 запущен", A_ScriptFullPath, 1
+TrayTip("GTA Helper v" . helperVersion . " запущен", A_ScriptFullPath, 1)
