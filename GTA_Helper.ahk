@@ -5,6 +5,9 @@
 Persistent
 SendMode "Input"
 
+chatInputMode := false
+commandRunning := false
+
 ; title — то, что печатаешь; text — то, что вставляется.
 items := [
     {trigger: "/sl", text: "/speedlimit"},
@@ -39,18 +42,73 @@ SendChatCommand(command) {
     SendInput "{Enter}"
 }
 
+IsTextInputActive() {
+    try {
+        if CaretGetPos(&caretX, &caretY)
+            return true
+    }
+    try {
+        focused := ControlGetFocus("A")
+        if (focused ~= "i)(Edit|RichEdit|Scintilla)")
+            return true
+    } catch {
+        return false
+    }
+    return false
+}
+
+ShowBlockedTip() {
+    ToolTip "Активно поле ввода — бинд с Enter заблокирован"
+    SetTimer HideToolTip, -1200
+}
+
+HideToolTip() {
+    ToolTip
+}
+
+ClearChatInput() {
+    global chatInputMode
+    chatInputMode := false
+}
+
+MarkChatInput() {
+    global chatInputMode, commandRunning
+    if commandRunning
+        return
+    chatInputMode := true
+    SetTimer ClearChatInput, -30000
+}
+
+RunGuarded(command) {
+    global chatInputMode, commandRunning
+    if (chatInputMode || IsTextInputActive()) {
+        ShowBlockedTip()
+        return
+    }
+    commandRunning := true
+    chatInputMode := true
+    SendChatCommand(command)
+    chatInputMode := false
+    commandRunning := false
+    SetTimer ClearChatInput, 0
+}
+
 #HotIf IsGameActive()
-Numpad1::SendChatCommand("/ctp 2578 -2025 113")
-NumpadEnd::SendChatCommand("/ctp 2578 -2025 113")
+~t::MarkChatInput()
+~Enter::ClearChatInput()
+~Escape::ClearChatInput()
 
-Numpad7::SendChatCommand("/specoff")
-NumpadHome::SendChatCommand("/specoff")
+Numpad1::RunGuarded("/ctp 2578 -2025 113")
+NumpadEnd::RunGuarded("/ctp 2578 -2025 113")
 
-Numpad8::SendChatCommand("/esp 3")
-NumpadUp::SendChatCommand("/esp 3")
+Numpad7::RunGuarded("/specoff")
+NumpadHome::RunGuarded("/specoff")
 
-Numpad9::SendChatCommand("/dl")
-NumpadPgUp::SendChatCommand("/dl")
+Numpad8::RunGuarded("/esp 3")
+NumpadUp::RunGuarded("/esp 3")
+
+Numpad9::RunGuarded("/dl")
+NumpadPgUp::RunGuarded("/dl")
 
 Numpad0::ToggleOverlay()
 NumpadIns::ToggleOverlay()
