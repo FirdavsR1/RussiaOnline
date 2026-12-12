@@ -24,8 +24,22 @@ items := [
     {trigger: "!преднаруш", text: "Приветствую, Вы нарушаете 1.10 ПГО. К сожалению, если данные действия с Вашей стороны не прекратятся, то я вынужден буду выдать наказание. Настоятельно рекомендую ознакомиться с правилами проекта, спасибо за понимание."}
 ]
 
+PasteText(text, trigger, *) {
+    savedClipboard := ClipboardAll()
+    SendInput "{BS " . StrLen(trigger) . "}"
+    Sleep 20
+    A_Clipboard := text
+    if !ClipWait(1) {
+        A_Clipboard := savedClipboard
+        return
+    }
+    SendInput "^v"
+    Sleep 180
+    A_Clipboard := savedClipboard
+}
+
 for item in items
-    Hotstring(":T*:" . item.trigger, item.text)
+    Hotstring(":B0*:" . item.trigger, PasteText.Bind(item.text, item.trigger))
 
 ; Игровые бинды. Чат должен быть закрыт перед нажатием.
 SetKeyDelay -1, -1
