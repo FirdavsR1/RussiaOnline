@@ -6,6 +6,7 @@ Persistent
 SendMode "Event"
 
 chatInputMode := false
+reportMode := false
 commandRunning := false
 
 ; title — то, что печатаешь; text — то, что вставляется.
@@ -24,8 +25,34 @@ items := [
     {trigger: "!преднаруш", text: "Приветствую, Вы нарушаете 1.10 ПГО. К сожалению, если данные действия с Вашей стороны не прекратятся, то я вынужден буду выдать наказание. Настоятельно рекомендую ознакомиться с правилами проекта, спасибо за понимание."}
 ]
 
+EscapeSend(value) {
+    result := ""
+    Loop Parse, value {
+        switch A_LoopField {
+            case "``": result .= "````"
+            case "{": result .= "{{}"
+            case "}": result .= "{}}"
+            case "!": result .= "{!}"
+            case "^": result .= "{^}"
+            case "+": result .= "{+}"
+            case "#": result .= "{#}"
+            default: result .= A_LoopField
+        }
+    }
+    return result
+}
+
+SendTemplate(text, trigger, *) {
+    global chatInputMode
+    SendEvent "{BS " . StrLen(trigger) . "}"
+    Sleep 15
+    if chatInputMode
+        text := StrReplace(text, "`n", " ")
+    SendEvent EscapeSend(text)
+}
+
 for item in items
-    Hotstring(":SE T*:" . item.trigger, item.text)
+    Hotstring(":B0*:" . item.trigger, SendTemplate.Bind(item.text, item.trigger))
 
 ; Игровые бинды. Чат должен быть закрыт перед нажатием.
 SetKeyDelay -1, -1
@@ -37,7 +64,7 @@ IsGameActive() {
 SendChatCommand(command) {
     SendEvent "{t}"
     Sleep 150
-    SendEvent "{Text}" . command
+    SendEvent command
     Sleep 20
     SendEvent "{Enter}"
 }
@@ -57,8 +84,8 @@ IsTextInputActive() {
     return false
 }
 
-ShowBlockedTip() {
-    ToolTip "Активно поле ввода — бинд с Enter заблокирован"
+ShowBlockedTip(message) {
+    ToolTip message
     SetTimer HideToolTip, -1200
 }
 
@@ -71,18 +98,39 @@ ClearChatInput() {
     chatInputMode := false
 }
 
+ClearAllModes() {
+    global chatInputMode, reportMode
+    chatInputMode := false
+    reportMode := false
+}
+
 MarkChatInput() {
-    global chatInputMode, commandRunning
-    if commandRunning
+    global chatInputMode, reportMode, commandRunning
+    if (commandRunning || reportMode)
         return
     chatInputMode := true
-    SetTimer ClearChatInput, -30000
+    SetTimer ClearChatInput, -120000
+}
+
+ToggleReportMode() {
+    global chatInputMode, reportMode
+    if chatInputMode
+        return
+    reportMode := !reportMode
 }
 
 RunGuarded(command) {
-    global chatInputMode, commandRunning
-    if (chatInputMode || IsTextInputActive()) {
-        ShowBlockedTip()
+    global chatInputMode, reportMode, commandRunning
+    if reportMode {
+        ShowBlockedTip("В обращениях Num-бинды отключены")
+        return
+    }
+    if chatInputMode {
+        ShowBlockedTip("Чат открыт — Num-бинды отключены")
+        return
+    }
+    if IsTextInputActive() {
+        ShowBlockedTip("Активно поле ввода — Num-бинды отключены")
         return
     }
     commandRunning := true
@@ -93,10 +141,20 @@ RunGuarded(command) {
     SetTimer ClearChatInput, 0
 }
 
+ToggleOverlayGuarded() {
+    global chatInputMode, reportMode
+    if (chatInputMode || reportMode || IsTextInputActive()) {
+        ShowBlockedTip("Подсказки: Ctrl + Alt + H")
+        return
+    }
+    ToggleOverlay()
+}
+
 #HotIf IsGameActive()
 ~t::MarkChatInput()
 ~Enter::ClearChatInput()
-~Escape::ClearChatInput()
+~F2::ToggleReportMode()
+~Escape::ClearAllModes()
 
 Numpad1::RunGuarded("/ctp 2578 -2025 113")
 NumpadEnd::RunGuarded("/ctp 2578 -2025 113")
@@ -110,8 +168,8 @@ NumpadUp::RunGuarded("/esp 3")
 Numpad9::RunGuarded("/dl")
 NumpadPgUp::RunGuarded("/dl")
 
-Numpad0::ToggleOverlay()
-NumpadIns::ToggleOverlay()
+Numpad0::ToggleOverlayGuarded()
+NumpadIns::ToggleOverlayGuarded()
 #HotIf
 
 ; Полупрозрачная панель подсказок справа.
@@ -151,7 +209,8 @@ for bind in bindHints {
 }
 
 overlay.SetFont("s8 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+12 w306 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
+overlay.Add("Text", "xm y+12 w306 Center", "В чате и обращениях Num отключены")
+overlay.Add("Text", "xm y+3 w306 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
 
 ShowOverlay() {
     global overlay, overlayVisible
