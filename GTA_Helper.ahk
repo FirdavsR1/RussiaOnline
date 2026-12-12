@@ -11,48 +11,31 @@ commandRunning := false
 
 ; title — то, что печатаешь; text — то, что вставляется.
 items := [
-    {trigger: "/sl", text: "/speedlimit"},
-    {trigger: "!ку", text: "Здравствуйте, сейчас займусь вашим обращением."},
-    {trigger: "!нетотв", text: "Не увидел от вас ответа, закрываю обращение."},
-    {trigger: "!все", text: "Могу ли ещё чем то помочь?"},
-    {trigger: "!суть", text: "Изложите пожалуйста суть проблемы."},
-    {trigger: "!необсуж", text: "Не обсуждаем и не оцениваем работу/наказания других администраторов, подобные вопросы необходимо обсудить с тем, кто выдал наказание/следил за ситуацией."},
-    {trigger: "!наказан", text: "Игрок был наказан.`nМогу ли ещё чем то помочь?"},
-    {trigger: "!жди", text: "Сейчас изучу/уточню информацию и вернусь с ответом, ожидайте."},
-    {trigger: "!несогл", text: "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете."},
-    {trigger: "!адмоткат", text: "Администрация не предоставляет откаты от своего лица игрокам."},
-    {trigger: "!полнсит", text: "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете."},
-    {trigger: "!преднаруш", text: "Приветствую, Вы нарушаете 1.10 ПГО. К сожалению, если данные действия с Вашей стороны не прекратятся, то я вынужден буду выдать наказание. Настоятельно рекомендую ознакомиться с правилами проекта, спасибо за понимание."}
+    {trigger: "ку", text: "Здравствуйте, сейчас займусь вашим обращением."},
+    {trigger: "неотв", text: "Не увидел от вас ответа, закрываю обращение."},
+    {trigger: "все", text: "Могу ли ещё чем то помочь?"},
+    {trigger: "суть", text: "Изложите пожалуйста суть проблемы."},
+    {trigger: "необсуж", text: "Не обсуждаем и не оцениваем работу/наказания других администраторов, подобные вопросы необходимо обсудить с тем, кто выдал наказание/следил за ситуацией."},
+    {trigger: "наказан", text: "Игрок был наказан.`nМогу ли ещё чем то помочь?"},
+    {trigger: "жди", text: "Сейчас изучу/уточню информацию и вернусь с ответом, ожидайте."},
+    {trigger: "несог", text: "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете."},
+    {trigger: "адмот", text: "Администрация не предоставляет откаты от своего лица игрокам."},
+    {trigger: "полсит", text: "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете."}
 ]
 
-EscapeSend(value) {
-    result := ""
-    Loop Parse, value {
-        switch A_LoopField {
-            case "``": result .= "````"
-            case "{": result .= "{{}"
-            case "}": result .= "{}}"
-            case "!": result .= "{!}"
-            case "^": result .= "{^}"
-            case "+": result .= "{+}"
-            case "#": result .= "{#}"
-            default: result .= A_LoopField
-        }
-    }
-    return result
-}
-
-SendTemplate(text, trigger, *) {
-    global chatInputMode
+PasteTemplate(text, trigger, *) {
+    savedClipboard := ClipboardAll()
     SendEvent "{BS " . StrLen(trigger) . "}"
-    Sleep 15
-    if chatInputMode
-        text := StrReplace(text, "`n", " ")
-    SendEvent EscapeSend(text)
+    Sleep 20
+    A_Clipboard := text
+    if !ClipWait(1) {
+        A_Clipboard := savedClipboard
+        return
+    }
+    SendEvent "^v"
+    Sleep 120
+    A_Clipboard := savedClipboard
 }
-
-for item in items
-    Hotstring(":B0*:" . item.trigger, SendTemplate.Bind(item.text, item.trigger))
 
 ; Игровые бинды. Чат должен быть закрыт перед нажатием.
 SetKeyDelay -1, -1
@@ -60,6 +43,16 @@ SetKeyDelay -1, -1
 IsGameActive() {
     return WinActive("ahk_class grcWindow") || WinActive("ahk_exe GTA5.exe") || WinActive("ahk_exe GTA5_Enhanced.exe") || WinActive("ahk_exe PlayGTAV.exe") || WinActive("ahk_exe ragemp_v.exe") || WinActive("ahk_exe RAGEMP.exe")
 }
+
+IsReportInputActive(*) {
+    global reportMode
+    return reportMode && IsGameActive()
+}
+
+HotIf IsReportInputActive
+for item in items
+    Hotstring(":B0*:" . item.trigger, PasteTemplate.Bind(item.text, item.trigger))
+HotIf
 
 SendChatCommand(command) {
     SendEvent "{t}"
@@ -181,7 +174,7 @@ overlay.MarginY := 10
 overlay.SetFont("s10 c64DFCA bold", "Segoe UI")
 overlay.Add("Text", "xm ym w306", "ПОДСКАЗКИ · RUSSIA ONLINE")
 overlay.SetFont("s8 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+3 w306", "Печатай команду — текст вставится сам")
+overlay.Add("Text", "xm y+3 w306", "Шаблоны: кликни в поле ответа в обращениях")
 
 for item in items {
     preview := item.text
@@ -237,6 +230,6 @@ ToggleOverlay(*) {
 
 ^!h::ToggleOverlay()
 A_TrayMenu.Add("Подсказки вкл/выкл", ToggleOverlay)
-A_IconTip := "Russia Online Helper · 12 команд + бинды"
+A_IconTip := "Russia Online Helper · 10 шаблонов в обращениях"
 
 ShowOverlay()
