@@ -1,10 +1,13 @@
 ﻿#Requires AutoHotkey v2.0
 #SingleInstance Force
+#UseHook true
+#MaxThreadsPerHotkey 1
 Persistent
 SendMode "Input"
 
 ; title — то, что печатаешь; text — то, что вставляется.
 items := [
+    {trigger: "/sl", text: "/speedlimit"},
     {trigger: "!ку", text: "Здравствуйте, сейчас займусь вашим обращением."},
     {trigger: "!нетотв", text: "Не увидел от вас ответа, закрываю обращение."},
     {trigger: "!все", text: "Могу ли ещё чем то помочь?"},
@@ -20,6 +23,38 @@ items := [
 
 for item in items
     Hotstring(":T*:" . item.trigger, item.text)
+
+; Игровые бинды. Чат должен быть закрыт перед нажатием.
+SetKeyDelay 20, 30
+
+IsGameActive() {
+    return WinActive("ahk_exe GTA5.exe") || WinActive("ahk_exe GTA5_Enhanced.exe") || WinActive("ahk_exe PlayGTAV.exe") || WinActive("ahk_exe ragemp_v.exe") || WinActive("ahk_exe RAGEMP.exe")
+}
+
+SendChatCommand(command) {
+    SendEvent "{t}"
+    Sleep 250
+    SendEvent command
+    Sleep 80
+    SendEvent "{Enter}"
+}
+
+#HotIf IsGameActive()
+Numpad1::SendChatCommand("/ctp 2578 -2025 113")
+NumpadEnd::SendChatCommand("/ctp 2578 -2025 113")
+
+Numpad7::SendChatCommand("/specoff")
+NumpadHome::SendChatCommand("/specoff")
+
+Numpad8::SendChatCommand("/esp 3")
+NumpadUp::SendChatCommand("/esp 3")
+
+Numpad9::SendChatCommand("/dl")
+NumpadPgUp::SendChatCommand("/dl")
+
+Numpad0::ToggleOverlay()
+NumpadIns::ToggleOverlay()
+#HotIf
 
 ; Полупрозрачная панель подсказок справа.
 overlay := Gui("+AlwaysOnTop +ToolWindow -Caption +E0x08000000", "Russia Online Helper")
@@ -41,8 +76,24 @@ for item in items {
     overlay.Add("Text", "x+6 yp w210", preview)
 }
 
+bindHints := [
+    {trigger: "Num1", text: "Админ крыша"},
+    {trigger: "Num7", text: "SPECOFF"},
+    {trigger: "Num8", text: "ESP"},
+    {trigger: "Num9", text: "AUTO ESP"},
+    {trigger: "Num0", text: "Скрыть / показать подсказки"}
+]
+overlay.SetFont("s9 c64DFCA bold", "Segoe UI")
+overlay.Add("Text", "xm y+12 w306", "БИНДЫ В ИГРЕ")
+for bind in bindHints {
+    overlay.SetFont("s9 cFFC777 bold", "Segoe UI")
+    overlay.Add("Text", "xm y+8 w90", bind.trigger)
+    overlay.SetFont("s9 cEDF4FF norm", "Segoe UI")
+    overlay.Add("Text", "x+6 yp w210", bind.text)
+}
+
 overlay.SetFont("s8 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+12 w306 Center", "Ctrl + Alt + H — скрыть / показать")
+overlay.Add("Text", "xm y+12 w306 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
 
 ShowOverlay() {
     global overlay, overlayVisible
@@ -51,7 +102,7 @@ ShowOverlay() {
     x := right - width - 18
     y := top + 70
     overlay.Show("x" . x . " y" . y . " w" . width . " NoActivate")
-    WinSetTransparent(220, "ahk_id " . overlay.Hwnd)
+    WinSetTransparent(51, "ahk_id " . overlay.Hwnd)  ; 20% видимости
     WinSetExStyle("+0x20", "ahk_id " . overlay.Hwnd)  ; клики проходят сквозь панель
     overlayVisible := true
 }
@@ -68,6 +119,6 @@ ToggleOverlay(*) {
 
 ^!h::ToggleOverlay()
 A_TrayMenu.Add("Подсказки вкл/выкл", ToggleOverlay)
-A_IconTip := "Russia Online Helper · 11 команд"
+A_IconTip := "Russia Online Helper · 12 команд + бинды"
 
 ShowOverlay()
