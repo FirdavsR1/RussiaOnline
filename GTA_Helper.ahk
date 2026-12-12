@@ -114,7 +114,7 @@ MarkChatInput() {
 
 ToggleReportMode() {
     global chatInputMode, reportMode
-    if chatInputMode
+    if (chatInputMode || IsTextInputActive())
         return
     reportMode := !reportMode
 }
@@ -153,6 +153,7 @@ ToggleOverlayGuarded() {
 #HotIf IsGameActive()
 ~t::MarkChatInput()
 ~Enter::ClearChatInput()
+~4::ToggleReportMode()
 ~F2::ToggleReportMode()
 ~Escape::ClearAllModes()
 
@@ -209,7 +210,7 @@ for bind in bindHints {
 }
 
 overlay.SetFont("s8 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+12 w306 Center", "В чате и обращениях Num отключены")
+overlay.Add("Text", "xm y+12 w306 Center", "T — чат · 4 — обращения: Num отключены")
 overlay.Add("Text", "xm y+3 w306 Center", "Ctrl + Alt + H — подсказки вкл/выкл")
 
 ShowOverlay() {
