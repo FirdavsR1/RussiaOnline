@@ -10,12 +10,13 @@ if (-not (Test-Path $zig)) {
 & $zig rc app.rc app.res
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $zig build-exe `
-  src/main.c src/config.c src/input.c src/ui.c third_party/cjson/cJSON.c `
+  src/main.c src/config.c src/input.c src/scanner.c src/ocr.c src/winrt_ocr.c src/ui.c third_party/cjson/cJSON.c `
   app.res `
   -target x86_64-windows-gnu `
   -O ReleaseSmall `
-  -lc -luser32 -lgdi32 -lshell32 -lcomctl32 -lole32 -luuid `
+  -lc -luser32 -lgdi32 -lshell32 -lcomctl32 -lole32 -luuid -lcomdlg32 `
   --subsystem windows `
   -femit-bin=RussiaOnlineBinder.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Copy-Item (Join-Path $PSScriptRoot 'RussiaOnlineBinder.exe') (Join-Path $PSScriptRoot 'RussiaOnlineBinder-2.0.1.exe') -Force
 Write-Host "Built: $(Join-Path $PSScriptRoot 'RussiaOnlineBinder.exe')"

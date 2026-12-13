@@ -73,6 +73,14 @@ void config_free(void) {
     int i;
     free(g_config.toggle_hotkey);
     g_config.toggle_hotkey = NULL;
+    free(g_config.scanner.hotkey);
+    g_config.scanner.hotkey = NULL;
+    free(g_config.scanner.last_static);
+    g_config.scanner.last_static = NULL;
+    for (i = 0; i < g_config.scanner.history_count; i++) free(g_config.scanner.history[i]);
+    free(g_config.scanner.history);
+    g_config.scanner.history = NULL;
+    g_config.scanner.history_count = 0;
     for (i = 0; i < g_config.category_count; i++) free(g_config.categories[i]);
     free(g_config.categories);
     g_config.categories = NULL;
@@ -102,9 +110,10 @@ static Bind *new_bind(const char *category, const char *name, int type, const ch
     b->type = type;
     b->enabled = 1;
     b->only_reports = (type == ACTION_TEXT);
-    b->context = (type == ACTION_TEXT) ? 1 : ((type == ACTION_COMMAND) ? 3 : 0);
+    b->context = (type == ACTION_TEXT) ? 1 : ((type == ACTION_ADMIN_STATIC) ? 0 : ((type == ACTION_COMMAND) ? 3 : 0));
     b->open_chat = (type != ACTION_KEYS);
-    b->send_enter = (type == ACTION_COMMAND);
+    b->send_enter = (type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC);
+    b->trigger_enter = 0;
     return b;
 }
 
@@ -129,6 +138,29 @@ static void add_command(const char *name, const char *hotkey, const char *comman
     b->hotkey = xstrdup(hotkey);
 }
 
+static void add_admin_static(const char *name, const char *trigger, const char *layout_trigger, const char *command, int context) {
+    Bind *b = new_bind("Админ · Static ID", name, ACTION_ADMIN_STATIC, command);
+    if (!b) return;
+    b->context = context;
+    b->open_chat = 1;
+    b->send_enter = 0;
+    b->trigger_enter = 0;
+    if (trigger && *trigger) add_triggers(b, &trigger, 1);
+    if (layout_trigger && *layout_trigger) add_triggers(b, &layout_trigger, 1);
+}
+
+static void scanner_defaults(void) {
+    free(g_config.scanner.hotkey);
+    g_config.scanner.hotkey = xstrdup("Ctrl+Alt+S");
+    g_config.scanner.width = 640;
+    g_config.scanner.height = 180;
+    g_config.scanner.offset_x = 0;
+    g_config.scanner.offset_y = 0;
+    g_config.scanner.auto_copy = 1;
+    g_config.scanner.sound = 1;
+    g_config.scanner.last_confidence = 0;
+}
+
 void config_defaults(void) {
     static const char *t_ku[] = {"ку ", "re "};
     static const char *t_vse[] = {"все ", "dct "};
@@ -144,8 +176,11 @@ void config_defaults(void) {
     config_free();
     g_config.toggle_hotkey = xstrdup("Alt+E");
     g_config.restore_clipboard = 1;
+    scanner_defaults();
+    g_config.config_version = 2;
     add_category_raw("Быстрые ответы");
     add_category_raw("Игровые команды");
+    add_category_raw("Админ · Static ID");
     add_category_raw("Свои бинды");
 
     add_quick("Приветствие", "Здравствуйте, сейчас займусь вашим обращением.", t_ku, 2);
@@ -163,6 +198,11 @@ void config_defaults(void) {
     add_command("SPECOFF", "Numpad7", "/specoff");
     add_command("ESP", "Numpad8", "/esp 3");
     add_command("AUTO ESP", "Numpad9", "/dl");
+
+    add_admin_static("DM · 120 минут", "!dm ", "!вь ", "/ajail {static} 120 DM", 0);
+    add_admin_static("DM · 60 минут", "!dm60 ", "!вь60 ", "/ajail {static} 60 DM", 0);
+    add_admin_static("DM · 180 минут", "!dm180 ", "!вь180 ", "/ajail {static} 180 DM", 0);
+    add_admin_static("Вставить Static ID", "!id ", "!шв ", "{static}", 0);
 }
 
 static char *read_whole_file(const wchar_t *path) {
@@ -221,7 +261,8 @@ static void parse_bind(cJSON *obj) {
     b->only_reports = json_int(obj, "onlyReports", b->type == ACTION_TEXT);
     b->context = json_int(obj, "context", b->only_reports ? 1 : 0);
     b->open_chat = json_int(obj, "openChat", b->type != ACTION_KEYS);
-    b->send_enter = json_int(obj, "sendEnter", b->type == ACTION_COMMAND);
+    b->send_enter = json_int(obj, "sendEnter", b->type == ACTION_COMMAND || b->type == ACTION_ADMIN_STATIC);
+    b->trigger_enter = json_int(obj, "triggerEnter", 0);
     free(b->value);
     b->value = json_string(obj, "value", "");
     triggers = cJSON_GetObjectItemCaseSensitive(obj, "triggers");
@@ -260,6 +301,47 @@ int config_load(void) {
     config_free();
     g_config.toggle_hotkey = json_string(root, "toggleHotkey", "Alt+E");
     g_config.restore_clipboard = json_int(root, "restoreClipboard", 1);
+    g_config.config_version = json_int(root, "version", 1);
+    scanner_defaults();
+    free(g_config.scanner.last_static);
+    g_config.scanner.last_static = xstrdup("");
+    {
+        cJSON *scan = cJSON_GetObjectItemCaseSensitive(root, "scanner");
+        if (cJSON_IsObject(scan)) {
+            cJSON *history;
+            char *s = json_string(scan, "hotkey", "Ctrl+Alt+S");
+            free(g_config.scanner.hotkey);
+            g_config.scanner.hotkey = s;
+            g_config.scanner.width = json_int(scan, "width", 640);
+            g_config.scanner.height = json_int(scan, "height", 180);
+            g_config.scanner.offset_x = json_int(scan, "offsetX", 0);
+            g_config.scanner.offset_y = json_int(scan, "offsetY", 0);
+            g_config.scanner.auto_copy = json_int(scan, "autoCopy", 1);
+            g_config.scanner.sound = json_int(scan, "sound", 1);
+            g_config.scanner.last_confidence = json_int(scan, "lastConfidence", 0);
+            free(g_config.scanner.last_static);
+            g_config.scanner.last_static = json_string(scan, "lastStatic", "");
+            history = cJSON_GetObjectItemCaseSensitive(scan, "history");
+            if (cJSON_IsArray(history)) {
+                int hi;
+                for (hi = 0; hi < cJSON_GetArraySize(history) && hi < 10; hi++) {
+                    cJSON *hv = cJSON_GetArrayItem(history, hi);
+                    if (cJSON_IsString(hv)) {
+                        g_config.scanner.history = (char **)xrealloc(g_config.scanner.history, sizeof(char *) * (g_config.scanner.history_count + 1));
+                        g_config.scanner.history[g_config.scanner.history_count++] = xstrdup(hv->valuestring);
+                    }
+                }
+            }
+        }
+    }
+    if (g_config.scanner.width < 120) g_config.scanner.width = 120;
+    if (g_config.scanner.width > 1800) g_config.scanner.width = 1800;
+    if (g_config.scanner.height < 60) g_config.scanner.height = 60;
+    if (g_config.scanner.height > 900) g_config.scanner.height = 900;
+    if (g_config.scanner.offset_x < -1200) g_config.scanner.offset_x = -1200;
+    if (g_config.scanner.offset_x > 1200) g_config.scanner.offset_x = 1200;
+    if (g_config.scanner.offset_y < -800) g_config.scanner.offset_y = -800;
+    if (g_config.scanner.offset_y > 800) g_config.scanner.offset_y = 800;
 
     cats = cJSON_GetObjectItemCaseSensitive(root, "categories");
     if (cJSON_IsArray(cats)) {
@@ -281,6 +363,18 @@ int config_load(void) {
             if (cJSON_IsObject(item)) parse_bind(item);
         }
     }
+    if (g_config.config_version < 2) {
+        int has_admin = 0;
+        for (i = 0; i < g_config.category_count; i++) {
+            if (strcmp(g_config.categories[i], "Админ · Static ID") == 0) has_admin = 1;
+        }
+        if (!has_admin) add_category_raw("Админ · Static ID");
+        add_admin_static("DM · 120 минут", "!dm ", "!вь ", "/ajail {static} 120 DM", 0);
+        add_admin_static("DM · 60 минут", "!dm60 ", "!вь60 ", "/ajail {static} 60 DM", 0);
+        add_admin_static("DM · 180 минут", "!dm180 ", "!вь180 ", "/ajail {static} 180 DM", 0);
+        add_admin_static("Вставить Static ID", "!id ", "!шв ", "{static}", 0);
+        g_config.config_version = 2;
+    }
     cJSON_Delete(root);
     return 1;
 }
@@ -293,8 +387,28 @@ int config_save(void) {
     char *printed;
     int ok, i, j;
 
+    cJSON_AddNumberToObject(root, "version", g_config.config_version ? g_config.config_version : 2);
     cJSON_AddStringToObject(root, "toggleHotkey", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
     cJSON_AddBoolToObject(root, "restoreClipboard", g_config.restore_clipboard);
+    {
+        cJSON *scan = cJSON_CreateObject();
+        cJSON *history = cJSON_CreateArray();
+        int hi;
+        cJSON_AddStringToObject(scan, "hotkey", g_config.scanner.hotkey ? g_config.scanner.hotkey : "Ctrl+Alt+S");
+        cJSON_AddNumberToObject(scan, "width", g_config.scanner.width);
+        cJSON_AddNumberToObject(scan, "height", g_config.scanner.height);
+        cJSON_AddNumberToObject(scan, "offsetX", g_config.scanner.offset_x);
+        cJSON_AddNumberToObject(scan, "offsetY", g_config.scanner.offset_y);
+        cJSON_AddBoolToObject(scan, "autoCopy", g_config.scanner.auto_copy);
+        cJSON_AddBoolToObject(scan, "sound", g_config.scanner.sound);
+        cJSON_AddNumberToObject(scan, "lastConfidence", g_config.scanner.last_confidence);
+        cJSON_AddStringToObject(scan, "lastStatic", g_config.scanner.last_static ? g_config.scanner.last_static : "");
+        for (hi = 0; hi < g_config.scanner.history_count; hi++) {
+            cJSON_AddItemToArray(history, cJSON_CreateString(g_config.scanner.history[hi]));
+        }
+        cJSON_AddItemToObject(scan, "history", history);
+        cJSON_AddItemToObject(root, "scanner", scan);
+    }
     for (i = 0; i < g_config.category_count; i++) {
         cJSON_AddItemToArray(cats, cJSON_CreateString(g_config.categories[i]));
     }
@@ -313,6 +427,7 @@ int config_save(void) {
         cJSON_AddNumberToObject(obj, "context", b->context);
         cJSON_AddBoolToObject(obj, "openChat", b->open_chat);
         cJSON_AddBoolToObject(obj, "sendEnter", b->send_enter);
+        cJSON_AddBoolToObject(obj, "triggerEnter", b->trigger_enter);
         cJSON_AddStringToObject(obj, "value", b->value ? b->value : "");
         for (j = 0; j < b->trigger_count; j++) {
             cJSON_AddItemToArray(trigs, cJSON_CreateString(b->triggers[j]));

@@ -46,6 +46,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         return 1;
     }
     input_init();
+    scanner_init();
     if (input_is_game_active()) {
         ui_show();
     } else {

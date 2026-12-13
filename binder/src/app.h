@@ -18,6 +18,7 @@
 #include <shellapi.h>
 #include <ole2.h>
 #include <shlobj.h>
+#include <commdlg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "1.0.1"
+#define APP_VERSION "2.0.1"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -56,19 +57,61 @@
 #define IDC_STATUS 124
 #define IDC_CLOSE 125
 #define IDC_HIDE 126
+#define IDC_NAV_BINDS 127
+#define IDC_NAV_SCAN 128
+#define IDC_NAV_SETTINGS 129
+#define IDC_SCAN_HOTKEY 130
+#define IDC_CAPTURE_SCAN 131
+#define IDC_SCAN_WIDTH 132
+#define IDC_SCAN_HEIGHT 133
+#define IDC_SCAN_OFFSET_X 134
+#define IDC_SCAN_OFFSET_Y 135
+#define IDC_SCAN_AUTOCOPY 136
+#define IDC_SCAN_SOUND 137
+#define IDC_SCAN_TEST 138
+#define IDC_SCAN_COPY 139
+#define IDC_SCAN_CLEAR 140
+#define IDC_SCAN_MANUAL 141
+#define IDC_SCAN_USE_MANUAL 142
+#define IDC_SCAN_TEMPLATE 143
+#define IDC_SCAN_CREATE_DM 144
+#define IDC_SCAN_HISTORY 145
+#define IDC_SCAN_VALUE 146
+#define IDC_SCAN_STATUS 147
+#define IDC_INSERT_STATIC 148
+#define IDC_EXPORT 149
+#define IDC_IMPORT 150
+#define IDC_OPEN_CONFIG 151
+#define IDC_RESET_CONFIG 152
+#define IDC_TRIGGER_ENTER 153
+#define IDC_SCAN_PREVIEW 154
+#define IDC_PRESET_DM60 155
+#define IDC_PRESET_DM120 156
+#define IDC_PRESET_DM180 157
+#define IDC_PRESET_ID 158
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
 #define WM_APP_HOTKEY_CAPTURED (WM_APP + 3)
 #define WM_APP_SHOW (WM_APP + 4)
+#define WM_APP_SCAN_UPDATE (WM_APP + 5)
+#define WM_APP_NOTIFY (WM_APP + 6)
+
+typedef struct {
+    wchar_t status[256];
+    wchar_t title[64];
+    wchar_t text[256];
+} UiNotification;
 
 #define HOTKEY_TOGGLE_ID 1
+#define HOTKEY_SCAN_ID 2
 #define HOTKEY_BIND_BASE 100
 
 typedef enum {
     ACTION_TEXT = 0,
     ACTION_COMMAND = 1,
-    ACTION_KEYS = 2
+    ACTION_KEYS = 2,
+    ACTION_ADMIN_STATIC = 3
 } ActionType;
 
 typedef struct {
@@ -84,7 +127,22 @@ typedef struct {
     int context;           /* 0 = anywhere in game, 1 = reports only, 2 = chat only */
     int open_chat;
     int send_enter;
+    int trigger_enter;
 } Bind;
+
+typedef struct {
+    char *hotkey;
+    int width;
+    int height;
+    int offset_x;
+    int offset_y;
+    int auto_copy;
+    int sound;
+    int last_confidence;
+    char *last_static;
+    char **history;
+    int history_count;
+} ScannerConfig;
 
 typedef struct {
     char *toggle_hotkey;
@@ -93,6 +151,8 @@ typedef struct {
     int category_count;
     Bind *binds;
     int bind_count;
+    ScannerConfig scanner;
+    int config_version;
 } Config;
 
 extern HINSTANCE g_hInst;
@@ -134,11 +194,29 @@ void input_unregister_hotkeys(void);
 void input_capture_hotkey(int target);
 void input_execute_bind(int index);
 void input_execute_from_message(WPARAM wParam, LPARAM lParam);
+void input_admin_trigger_timer(void);
 int input_is_game_active(void);
 int input_can_execute_bind(int index);
 HWND input_game_window(void);
 int input_validate_hotkey(const char *text);
+int input_hotkey_is_down(const char *text);
 const wchar_t *input_game_mode(void);
+
+/* scanner */
+void scanner_init(void);
+void scanner_shutdown(void);
+int scanner_hotkey_pressed(void);
+void scanner_scan_once(void);
+int scanner_is_active(void);
+const wchar_t *scanner_status_text(void);
+int scanner_copy_last_id(void);
+void scanner_clear_history(void);
+void scanner_set_last_id(const char *id, int confidence);
+int scanner_get_last_id(char *out, size_t cap, int *confidence);
+int scanner_consume_completion(void);
+int scanner_last_result_ok(void);
+void scanner_show_preview(void);
+void scanner_hide_overlay(void);
 
 /* ui */
 int ui_init(int nCmdShow);
@@ -149,5 +227,6 @@ void ui_refresh_categories(void);
 void ui_refresh_binds(void);
 void ui_set_status(const wchar_t *text);
 void ui_tray_balloon(const wchar_t *title, const wchar_t *text);
+void ui_scan_updated(void);
 
 #endif

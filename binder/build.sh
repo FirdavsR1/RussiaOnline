@@ -10,11 +10,12 @@ fi
 ZIG="$TOOL_DIR/node_modules/@oven/zig-linux-x64/zig"
 "$ZIG" rc app.rc app.res
 "$ZIG" build-exe \
-  src/main.c src/config.c src/input.c src/ui.c third_party/cjson/cJSON.c \
+  src/main.c src/config.c src/input.c src/scanner.c src/ocr.c src/winrt_ocr.c src/ui.c third_party/cjson/cJSON.c \
   app.res \
   -target x86_64-windows-gnu \
   -O ReleaseSmall \
-  -lc -luser32 -lgdi32 -lshell32 -lcomctl32 -lole32 -luuid \
+  -lc -luser32 -lgdi32 -lshell32 -lcomctl32 -lole32 -luuid -lcomdlg32 \
   --subsystem windows \
   -femit-bin=RussiaOnlineBinder.exe
+cp RussiaOnlineBinder.exe RussiaOnlineBinder-2.0.1.exe
 printf 'Built: %s\n' "$(pwd)/RussiaOnlineBinder.exe"

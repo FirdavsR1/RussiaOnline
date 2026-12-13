@@ -4,12 +4,14 @@
 typedef struct {
     int bind_index;
     int erase_chars;
+    int force_enter;
 } ExecuteMessage;
 
 typedef struct {
     Bind bind;
     int erase_chars;
     int from_trigger;
+    int force_enter;
     int restore_clipboard;
 } ExecWorker;
 
@@ -18,18 +20,41 @@ static HHOOK g_mouseHook = NULL;
 static HANDLE g_execMutex = NULL;
 static void reset_modes(void);
 static HWND g_lastGameHwnd = NULL;
+static HWND g_knownGameHwnd = NULL;
 static DWORD g_lastGameCheck = 0;
 static BOOL g_lastGameResult = FALSE;
 static wchar_t g_typed[256];
 static int g_typedLen = 0;
 static int g_keyDown[256];
+static int g_adminPendingBind = -1;
+static int g_adminPendingErase = 0;
+
+static void cancel_admin_trigger(void) {
+    g_adminPendingBind = -1;
+    g_adminPendingErase = 0;
+    if (g_hwnd) KillTimer(g_hwnd, 3);
+}
 
 static int parse_hotkey(const char *text, UINT *modifiers, UINT *vk);
 
-static void post_execute_message(int index, int erase_chars, int from_trigger) {
+static void post_ui_notification(const wchar_t *status, const wchar_t *title, const wchar_t *text) {
+    UiNotification *note;
+    if (!g_hwnd) return;
+    note = (UiNotification *)xmalloc(sizeof(UiNotification));
+    wcsncpy(note->status, status, 255);
+    note->status[255] = 0;
+    wcsncpy(note->title, title, 63);
+    note->title[63] = 0;
+    wcsncpy(note->text, text, 255);
+    note->text[255] = 0;
+    if (!PostMessageW(g_hwnd, WM_APP_NOTIFY, 0, (LPARAM)note)) free(note);
+}
+
+static void post_execute_message(int index, int erase_chars, int from_trigger, int force_enter) {
     ExecuteMessage *msg = (ExecuteMessage *)xmalloc(sizeof(ExecuteMessage));
     msg->bind_index = index;
     msg->erase_chars = erase_chars;
+    msg->force_enter = force_enter;
     PostMessageW(g_hwnd, WM_APP_EXECUTE, (WPARAM)msg, from_trigger ? 1 : 0);
 }
 
@@ -89,10 +114,15 @@ static int is_game_window(HWND hwnd) {
 }
 
 HWND input_game_window(void) {
+    if (g_knownGameHwnd && IsWindow(g_knownGameHwnd) && is_game_window(g_knownGameHwnd)) return g_knownGameHwnd;
+    g_knownGameHwnd = NULL;
     if (g_lastGameHwnd && IsWindow(g_lastGameHwnd) && is_game_window(g_lastGameHwnd)) return g_lastGameHwnd;
     {
         HWND hwnd = GetForegroundWindow();
-        if (is_game_window(hwnd)) return hwnd;
+        if (is_game_window(hwnd)) {
+            g_knownGameHwnd = hwnd;
+            return hwnd;
+        }
     }
     return NULL;
 }
@@ -106,6 +136,7 @@ int input_is_game_active(void) {
     g_lastGameHwnd = hwnd;
     g_lastGameCheck = now;
     g_lastGameResult = is_game_window(hwnd);
+    if (g_lastGameResult) g_knownGameHwnd = hwnd;
     return g_lastGameResult;
 }
 
@@ -123,6 +154,7 @@ const wchar_t *input_game_mode(void) {
 static void clear_typed(void) {
     g_typedLen = 0;
     g_typed[0] = 0;
+    cancel_admin_trigger();
 }
 
 static void reset_modes(void) {
@@ -142,6 +174,13 @@ static void push_typed(const wchar_t *chars, int count) {
         g_typed[g_typedLen++] = chars[i];
     }
     g_typed[g_typedLen] = 0;
+}
+
+static wchar_t fold_char(wchar_t c) {
+    if (c >= L'A' && c <= L'Z') return c + 32;
+    if (c >= 0x0410 && c <= 0x042F) return c + 32;
+    if (c == 0x0401) return 0x0451;
+    return c;
 }
 
 static int is_word_char(wchar_t ch) {
@@ -182,16 +221,24 @@ static void check_triggers(void) {
     if (!g_typedLen) return;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
-        if (!b->enabled || b->type != ACTION_TEXT) continue;
+        if (!b->enabled || (b->type != ACTION_TEXT && b->type != ACTION_ADMIN_STATIC)) continue;
         if (!context_matches(b)) continue;
         for (j = 0; j < b->trigger_count; j++) {
             wchar_t *trigger = utf8_to_wide(b->triggers[j]);
             int len = (int)wcslen(trigger);
-            if (len > 0 && (trigger[len - 1] == L' ' || trigger[len - 1] == L'\t') && len <= g_typedLen && wmemcmp(g_typed + g_typedLen - len, trigger, len) == 0) {
+            if (len > 0 && (trigger[len - 1] == L' ' || trigger[len - 1] == L'\t') && len <= g_typedLen) {
                 int start = g_typedLen - len;
-                if (trigger_boundary_ok(start)) {
+                int match = 1;
+                int ti;
+                for (ti = 0; ti < len; ti++) {
+                    if (fold_char(g_typed[start + ti]) != fold_char(trigger[ti])) {
+                        match = 0;
+                        break;
+                    }
+                }
+                if (match && trigger_boundary_ok(start)) {
                     clear_typed();
-                    post_execute_message(i, len, 1);
+                    post_execute_message(i, len, 1, 0);
                     free(trigger);
                     return;
                 }
@@ -199,6 +246,83 @@ static void check_triggers(void) {
             free(trigger);
         }
     }
+}
+
+static int admin_trigger_on_enter(int *erase_chars) {
+    int i, j;
+    for (i = 0; i < g_config.bind_count; i++) {
+        Bind *b = &g_config.binds[i];
+        if (!b->enabled || b->type != ACTION_ADMIN_STATIC || !context_matches(b)) continue;
+        for (j = 0; j < b->trigger_count; j++) {
+            wchar_t *trigger = utf8_to_wide(b->triggers[j]);
+            int len = (int)wcslen(trigger);
+            int match = 1;
+            int k;
+            while (len > 0 && (trigger[len - 1] == L' ' || trigger[len - 1] == L'\t')) len--;
+            if (len <= 0 || len != g_typedLen) {
+                free(trigger);
+                continue;
+            }
+            for (k = 0; k < len; k++) {
+                if (fold_char(g_typed[k]) != fold_char(trigger[k])) {
+                    match = 0;
+                    break;
+                }
+            }
+            free(trigger);
+            if (match) {
+                *erase_chars = len;
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
+static void check_admin_exact_trigger(void) {
+    int i, j;
+    if (!g_typedLen) return;
+    for (i = 0; i < g_config.bind_count; i++) {
+        Bind *b = &g_config.binds[i];
+        if (!b->enabled || b->type != ACTION_ADMIN_STATIC || !context_matches(b)) continue;
+        for (j = 0; j < b->trigger_count; j++) {
+            wchar_t *trigger = utf8_to_wide(b->triggers[j]);
+            int len = (int)wcslen(trigger);
+            int k;
+            int match = 1;
+            while (len > 0 && (trigger[len - 1] == L' ' || trigger[len - 1] == L'\t')) len--;
+            if (len <= 0 || len != g_typedLen) {
+                free(trigger);
+                continue;
+            }
+            for (k = 0; k < len; k++) {
+                if (fold_char(g_typed[k]) != fold_char(trigger[k])) {
+                    match = 0;
+                    break;
+                }
+            }
+            free(trigger);
+            if (match) {
+                g_adminPendingBind = i;
+                g_adminPendingErase = len;
+                /* Небольшая пауза отличает !dm от !dm60: следующий символ отменяет замену. */
+                if (g_hwnd) SetTimer(g_hwnd, 3, 220, NULL);
+                return;
+            }
+        }
+    }
+}
+
+void input_admin_trigger_timer(void) {
+    int index = g_adminPendingBind;
+    int erase = g_adminPendingErase;
+    g_adminPendingBind = -1;
+    g_adminPendingErase = 0;
+    if (index < 0 || index >= g_config.bind_count) return;
+    if (!input_is_game_active()) return;
+    if (!input_can_execute_bind(index)) return;
+    clear_typed();
+    post_execute_message(index, erase, 1, 0);
 }
 
 static int key_is_down_once(DWORD vk) {
@@ -209,13 +333,14 @@ static int key_is_down_once(DWORD vk) {
     return !down;
 }
 
-static void handle_text_input(const KBDLLHOOKSTRUCT *k, int *consumed) {
+static void handle_text_input(const KBDLLHOOKSTRUCT *k) {
     BYTE state[256];
     wchar_t chars[8];
     int count;
     HKL layout;
     DWORD thread;
 
+    cancel_admin_trigger();
     if (k->vkCode == VK_BACK) {
         if (g_typedLen > 0) g_typed[--g_typedLen] = 0;
         return;
@@ -248,6 +373,7 @@ static void handle_text_input(const KBDLLHOOKSTRUCT *k, int *consumed) {
     count = ToUnicodeEx(k->vkCode, k->scanCode, state, chars, 8, 0, layout);
     if (count > 0) {
         push_typed(chars, count);
+        check_admin_exact_trigger();
     }
 }
 
@@ -365,7 +491,6 @@ static LRESULT CALLBACK mouse_proc(int code, WPARAM wParam, LPARAM lParam) {
 static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     KBDLLHOOKSTRUCT *k = (KBDLLHOOKSTRUCT *)lParam;
     int down;
-    int consumed = 0;
 
     if (code != HC_ACTION || !k) return CallNextHookEx(g_hook, code, wParam, lParam);
     if (k->flags & LLKHF_INJECTED) return CallNextHookEx(g_hook, code, wParam, lParam);
@@ -390,7 +515,7 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         if (numpad_bind >= 0) {
             if (key_is_down_once(k->vkCode)) {
                 if (input_can_execute_bind(numpad_bind)) {
-                    post_execute_message(numpad_bind, 0, 0);
+                    post_execute_message(numpad_bind, 0, 0, 0);
                 } else {
                     ui_set_status(L"Бинд заблокирован: GTA не активно или не подходит контекст.");
                 }
@@ -416,18 +541,28 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     if (g_chatMode) {
         if (k->vkCode == VK_RETURN || k->vkCode == VK_ESCAPE) {
             if (key_is_down_once(k->vkCode)) {
+                cancel_admin_trigger();
+                if (k->vkCode == VK_RETURN) {
+                    int erase_chars = 0;
+                    int trigger_index = admin_trigger_on_enter(&erase_chars);
+                    if (trigger_index >= 0) {
+                        clear_typed();
+                        post_execute_message(trigger_index, erase_chars, 1, 1);
+                        return 1;
+                    }
+                }
                 g_chatMode = 0;
                 clear_typed();
             }
             return CallNextHookEx(g_hook, code, wParam, lParam);
         }
-        handle_text_input(k, &consumed);
+        handle_text_input(k);
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
     if (g_reportMode) {
         /* В открытом обращении все символы, включая 4, идут в текст. */
-        handle_text_input(k, &consumed);
+        handle_text_input(k);
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
@@ -532,9 +667,20 @@ int input_validate_hotkey(const char *text) {
     return parse_hotkey(text, &mods, &vk);
 }
 
+int input_hotkey_is_down(const char *text) {
+    UINT mods = 0, vk = 0;
+    if (!parse_hotkey(text, &mods, &vk)) return 0;
+    if (!(GetAsyncKeyState((int)vk) & 0x8000)) return 0;
+    if ((mods & MOD_CONTROL) && !(GetAsyncKeyState(VK_CONTROL) & 0x8000)) return 0;
+    if ((mods & MOD_ALT) && !(GetAsyncKeyState(VK_MENU) & 0x8000)) return 0;
+    if ((mods & MOD_SHIFT) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) return 0;
+    return 1;
+}
+
 void input_unregister_hotkeys(void) {
     int i;
     UnregisterHotKey(g_hwnd, HOTKEY_TOGGLE_ID);
+    UnregisterHotKey(g_hwnd, HOTKEY_SCAN_ID);
     for (i = 0; i < MAX_BINDS + 8; i++) {
         UnregisterHotKey(g_hwnd, HOTKEY_BIND_BASE + i);
     }
@@ -550,6 +696,12 @@ void input_register_hotkeys(void) {
     if (parse_hotkey(g_config.toggle_hotkey, &mods, &vk)) {
         if (!RegisterHotKey(g_hwnd, HOTKEY_TOGGLE_ID, mods | MOD_NOREPEAT, vk)) {
             _snwprintf(warning, 256, L"Клавиша открытия %S занята другой программой", g_config.toggle_hotkey);
+            failed = 1;
+        }
+    }
+    if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) {
+        if (!RegisterHotKey(g_hwnd, HOTKEY_SCAN_ID, mods | MOD_NOREPEAT, vk)) {
+            if (!failed) _snwprintf(warning, 256, L"Клавиша сканера %S занята другой программой", g_config.scanner.hotkey);
             failed = 1;
         }
     }
@@ -761,6 +913,114 @@ static int clipboard_set_text(const wchar_t *text) {
     return 1;
 }
 
+static int clipboard_get_utf8(char **out) {
+    wchar_t *text = NULL;
+    HANDLE h;
+    int i;
+    *out = NULL;
+    for (i = 0; i < 5; i++) {
+        if (OpenClipboard(NULL)) break;
+        Sleep(15);
+    }
+    if (i == 5) return 0;
+    h = GetClipboardData(CF_UNICODETEXT);
+    if (h) {
+        wchar_t *src = (wchar_t *)GlobalLock(h);
+        if (src) {
+            size_t n = wcslen(src) + 1;
+            text = (wchar_t *)xmalloc(n * sizeof(wchar_t));
+            memcpy(text, src, n * sizeof(wchar_t));
+            GlobalUnlock(h);
+        }
+    }
+    CloseClipboard();
+    if (!text) return 0;
+    *out = wide_to_utf8(text);
+    free(text);
+    return 1;
+}
+
+static void append_part(char **buffer, size_t *len, size_t *cap, const char *part) {
+    size_t n = strlen(part);
+    if (*len + n + 1 > *cap) {
+        while (*len + n + 1 > *cap) *cap = *cap ? *cap * 2 : 256;
+        *buffer = (char *)xrealloc(*buffer, *cap);
+    }
+    memcpy(*buffer + *len, part, n);
+    *len += n;
+    (*buffer)[*len] = 0;
+}
+
+static int token_is(const char *token, size_t len, const char *name) {
+    size_t i;
+    if (strlen(name) != len) return 0;
+    for (i = 0; i < len; i++) {
+        if (tolower((unsigned char)token[i]) != tolower((unsigned char)name[i])) return 0;
+    }
+    return 1;
+}
+
+static char *expand_placeholders(const char *value, int *missing_static) {
+    size_t cap = strlen(value) + 128;
+    size_t len = 0;
+    char *out = (char *)xmalloc(cap);
+    const char *p = value;
+    out[0] = 0;
+    *missing_static = 0;
+    while (*p) {
+        if (*p == '{') {
+            const char *end = strchr(p + 1, '}');
+            if (end) {
+                size_t n = (size_t)(end - p - 1);
+                char replacement[256];
+                replacement[0] = 0;
+                if (token_is(p + 1, n, "static") || token_is(p + 1, n, "static_id") || token_is(p + 1, n, "id")) {
+                    char sid[64];
+                    int conf = 0;
+                    if (!scanner_get_last_id(sid, sizeof(sid), &conf) || !*sid) {
+                        *missing_static = 1;
+                        free(out);
+                        return NULL;
+                    }
+                    strncpy(replacement, sid, sizeof(replacement) - 1);
+                    replacement[sizeof(replacement) - 1] = 0;
+                } else if (token_is(p + 1, n, "clipboard")) {
+                    char *clip = NULL;
+                    if (clipboard_get_utf8(&clip) && clip) {
+                        append_part(&out, &len, &cap, clip);
+                        free(clip);
+                    }
+                    p = end + 1;
+                    continue;
+                } else if (token_is(p + 1, n, "time") || token_is(p + 1, n, "date")) {
+                    SYSTEMTIME st;
+                    GetLocalTime(&st);
+                    if (token_is(p + 1, n, "time")) {
+                        _snprintf(replacement, sizeof(replacement), "%02d:%02d", st.wHour, st.wMinute);
+                    } else {
+                        _snprintf(replacement, sizeof(replacement), "%02d.%02d.%04d", st.wDay, st.wMonth, st.wYear);
+                    }
+                } else {
+                    append_part(&out, &len, &cap, "{");
+                    append_part(&out, &len, &cap, p + 1);
+                    append_part(&out, &len, &cap, "}");
+                    p = end + 1;
+                    continue;
+                }
+                append_part(&out, &len, &cap, replacement);
+                p = end + 1;
+                continue;
+            }
+        }
+        {
+            char one[2] = {*p, 0};
+            append_part(&out, &len, &cap, one);
+        }
+        p++;
+    }
+    return out;
+}
+
 static void send_tap_t(void) {
     send_vk('T');
 }
@@ -768,12 +1028,27 @@ static void send_tap_t(void) {
 static DWORD WINAPI exec_worker(LPVOID param) {
     ExecWorker *work = (ExecWorker *)param;
     Bind *b = &work->bind;
-    wchar_t *value = utf8_to_wide(b->value ? b->value : "");
+    char *expanded = NULL;
+    wchar_t *value = NULL;
+    int missing_static = 0;
     int restore_clipboard = work->restore_clipboard;
     ClipboardBackup backup;
     DWORD wait_result = g_execMutex ? WaitForSingleObject(g_execMutex, 3000) : WAIT_OBJECT_0;
     clipboard_backup_init(&backup);
     if (wait_result != WAIT_OBJECT_0 && wait_result != WAIT_ABANDONED) goto cleanup;
+
+    if (b->type != ACTION_KEYS) {
+        expanded = expand_placeholders(b->value ? b->value : "", &missing_static);
+        if (missing_static) {
+            post_ui_notification(
+                L"Сначала захватите Static ID: зажмите клавишу сканера в GTA.",
+                L"Static ID не захвачен",
+                L"Зажмите клавишу сканера в GTA, затем повторите команду.");
+            goto cleanup;
+        }
+        if (!expanded) goto cleanup;
+        value = utf8_to_wide(expanded);
+    }
 
     if (work->from_trigger) {
         if (!send_backspaces(work->erase_chars)) goto cleanup;
@@ -800,6 +1075,11 @@ static DWORD WINAPI exec_worker(LPVOID param) {
         if (restore_clipboard) clipboard_backup_restore(&backup);
     }
 
+    if (work->from_trigger && (b->trigger_enter || work->force_enter)) {
+        Sleep(60);
+        send_vk(VK_RETURN);
+        if (b->type != ACTION_KEYS) g_chatMode = 0;
+    }
     if (!work->from_trigger && b->send_enter) {
         send_vk(VK_RETURN);
         if (b->type != ACTION_KEYS && b->open_chat) g_chatMode = 0;
@@ -808,6 +1088,7 @@ static DWORD WINAPI exec_worker(LPVOID param) {
 cleanup:
     if (g_execMutex && (wait_result == WAIT_OBJECT_0 || wait_result == WAIT_ABANDONED)) ReleaseMutex(g_execMutex);
     clipboard_backup_free(&backup);
+    free(expanded);
     free(value);
     free(b->name);
     free(b->category);
@@ -867,6 +1148,7 @@ void input_execute_from_message(WPARAM wParam, LPARAM lParam) {
             work->bind.trigger_count = src->trigger_count;
             work->erase_chars = msg->erase_chars;
             work->from_trigger = 1;
+            work->force_enter = msg->force_enter;
             work->restore_clipboard = g_config.restore_clipboard;
             {
                 HANDLE thread = CreateThread(NULL, 0, exec_worker, work, 0, NULL);
