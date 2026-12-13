@@ -49,6 +49,11 @@ static HFONT g_font;
 static HFONT g_boldFont;
 static int g_fontPixel;
 static int g_trackingMouse;
+static int g_appliedOpacity = -1;
+static HDC g_backDC;
+static HBITMAP g_backBitmap;
+static int g_backW;
+static int g_backH;
 
 static int clamp_int(int v, int lo, int hi) {
     if (v < lo) return lo;
@@ -197,11 +202,21 @@ static void layout_auto_zone(int zone, int start_x, int start_y, int button_w,
     int count = zone_auto_count(zone);
     if (count <= 0) return;
     if (columns < 1) columns = 1;
-    rows = (count + columns - 1) / columns;
     if (max_bottom > start_y + button_h) {
         int fit_rows = (max_bottom - start_y - 8 + gap) / (button_h + gap);
+        int max_cols = (g_gameRect.right - start_x - 16 + gap) / (button_w + gap);
         if (fit_rows < 1) fit_rows = 1;
-        if (rows > fit_rows) rows = fit_rows;
+        if (max_cols < 1) max_cols = 1;
+        if (g_editMode) {
+            /* В режиме редактирования нельзя оставлять скрытые кнопки:
+               иначе они внезапно появляются стопкой при переносе в custom. */
+            int needed = (count + fit_rows - 1) / fit_rows;
+            if (needed > columns) columns = needed < max_cols ? needed : max_cols;
+        }
+        rows = (count + columns - 1) / columns;
+        if (!g_editMode && rows > fit_rows) rows = fit_rows;
+    } else {
+        rows = (count + columns - 1) / columns;
     }
     for (i = 0; i < g_buttonCount; i++) {
         ReportButton *b = &g_buttons[i];
@@ -450,20 +465,62 @@ static void paint_toolbar(HDC dc) {
     }
 }
 
-static void paint_overlay(HWND hwnd) {
-    PAINTSTRUCT ps;
-    HDC dc = BeginPaint(hwnd, &ps);
-    RECT client;
-    HBRUSH transparent;
+static void paint_overlay_content(HDC dc, const RECT *client) {
+    HBRUSH transparent = CreateSolidBrush(RGB(255, 0, 255));
     int i;
-    GetClientRect(hwnd, &client);
-    transparent = CreateSolidBrush(RGB(255, 0, 255));
-    FillRect(dc, &client, transparent);
+    FillRect(dc, client, transparent);
     DeleteObject(transparent);
     for (i = 0; i < g_buttonCount; i++) {
         if (g_buttons[i].visible) draw_button(dc, i);
     }
     if (g_editMode) paint_toolbar(dc);
+}
+
+static void clear_back_buffer(void) {
+    if (g_backDC) {
+        if (g_backBitmap) SelectObject(g_backDC, (HBITMAP)NULL);
+        DeleteDC(g_backDC);
+    }
+    if (g_backBitmap) DeleteObject(g_backBitmap);
+    g_backDC = NULL;
+    g_backBitmap = NULL;
+    g_backW = 0;
+    g_backH = 0;
+}
+
+static void paint_overlay(HWND hwnd) {
+    PAINTSTRUCT ps;
+    HDC paint_dc = BeginPaint(hwnd, &ps);
+    RECT client;
+    int w, h;
+    GetClientRect(hwnd, &client);
+    w = client.right - client.left;
+    h = client.bottom - client.top;
+    if (w <= 0 || h <= 0) {
+        EndPaint(hwnd, &ps);
+        return;
+    }
+    if (g_backDC && (g_backW != w || g_backH != h)) clear_back_buffer();
+    if (!g_backDC) {
+        g_backDC = CreateCompatibleDC(paint_dc);
+        if (g_backDC) {
+            g_backBitmap = CreateCompatibleBitmap(paint_dc, w, h);
+            if (!g_backBitmap) {
+                clear_back_buffer();
+            } else {
+                SelectObject(g_backDC, g_backBitmap);
+                g_backW = w;
+                g_backH = h;
+            }
+        }
+    }
+    if (!g_backDC || !g_backBitmap) {
+        paint_overlay_content(paint_dc, &client);
+        EndPaint(hwnd, &ps);
+        return;
+    }
+    paint_overlay_content(g_backDC, &client);
+    BitBlt(paint_dc, 0, 0, w, h, g_backDC, 0, 0, SRCCOPY);
     EndPaint(hwnd, &ps);
 }
 
@@ -479,31 +536,6 @@ static void commit_button_layout(int index) {
     g_buttons[index].custom_y = b->report_y;
     g_buttons[index].custom_w = b->report_w;
     g_buttons[index].custom_h = b->report_h;
-    config_save();
-}
-
-static void capture_auto_layout(void) {
-    int i;
-    for (i = 0; i < g_buttonCount; i++) {
-        ReportButton *button = &g_buttons[i];
-        Bind *b = config_bind_at(button->bind_index);
-        if (!b) continue;
-        if (!button->visible || button->rc.right <= button->rc.left || button->rc.bottom <= button->rc.top) {
-            int offset = i * 18;
-            button->rc.left = g_gameRect.left + 60 + offset;
-            button->rc.top = g_gameRect.top + 80 + offset;
-            button->rc.right = button->rc.left + 220;
-            button->rc.bottom = button->rc.top + 46;
-            button->visible = 1;
-        }
-        screen_to_custom(&button->rc, &b->report_x, &b->report_y, &b->report_w, &b->report_h);
-        b->report_custom = 1;
-        button->custom = 1;
-        button->custom_x = b->report_x;
-        button->custom_y = b->report_y;
-        button->custom_w = b->report_w;
-        button->custom_h = b->report_h;
-    }
     config_save();
 }
 
@@ -720,6 +752,7 @@ static void ensure_window(void) {
         WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
         REPORT_OVERLAY_CLASS, L"", WS_POPUP, 0, 0, 10, 10, NULL, NULL, g_hInst, NULL);
     if (g_overlay) {
+        g_appliedOpacity = -1;
         SetLayeredWindowAttributes(g_overlay, RGB(255, 0, 255),
             (BYTE)g_config.report.opacity, LWA_COLORKEY | LWA_ALPHA);
         /* Кнопки не должны попадать в OCR-кадр Static ID. */
@@ -738,7 +771,9 @@ void report_overlay_hide(void) {
     g_hoverIndex = -1;
     g_pressedIndex = -1;
     g_dragMode = DRAG_NONE;
-    if (g_overlay && IsWindow(g_overlay)) ShowWindow(g_overlay, SW_HIDE);
+    if (g_overlay && IsWindow(g_overlay) && IsWindowVisible(g_overlay)) {
+        ShowWindow(g_overlay, SW_HIDE);
+    }
 }
 
 void report_overlay_sync(int enabled) {
@@ -746,6 +781,8 @@ void report_overlay_sync(int enabled) {
     RECT client;
     POINT origin = {0, 0};
     int changed = 0;
+    int was_shown;
+    int opacity;
     if (g_editMode && enabled) enabled = 1;
     if (!enabled) {
         if (g_visible) report_overlay_hide();
@@ -763,23 +800,33 @@ void report_overlay_sync(int enabled) {
     client.bottom += origin.y;
     ensure_window();
     if (!g_overlay) return;
-    if (!g_visible || memcmp(&client, &g_gameRect, sizeof(RECT)) != 0) {
+    was_shown = g_visible && IsWindowVisible(g_overlay);
+    if (!was_shown || memcmp(&client, &g_gameRect, sizeof(RECT)) != 0) {
         g_gameRect = client;
         g_visible = 1;
         changed = 1;
     }
     if (changed) build_layout();
     if (!g_editMode && g_buttonCount == 0) {
-        ShowWindow(g_overlay, SW_HIDE);
+        if (IsWindowVisible(g_overlay)) ShowWindow(g_overlay, SW_HIDE);
         g_visible = 0;
         return;
     }
-    SetLayeredWindowAttributes(g_overlay, RGB(255, 0, 255),
-        (BYTE)(g_editMode ? 245 : g_config.report.opacity), LWA_COLORKEY | LWA_ALPHA);
-    SetWindowPos(g_overlay, HWND_TOPMOST,
-        client.left, client.top, client.right - client.left, client.bottom - client.top,
-        SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    if (g_editMode) InvalidateRect(g_overlay, NULL, FALSE);
+    opacity = g_editMode ? 245 : g_config.report.opacity;
+    if (g_appliedOpacity != opacity) {
+        SetLayeredWindowAttributes(g_overlay, RGB(255, 0, 255),
+            (BYTE)opacity, LWA_COLORKEY | LWA_ALPHA);
+        g_appliedOpacity = opacity;
+    }
+    /* Повторный SetWindowPos(... TOPMOST ... SWP_SHOWWINDOW) каждые 50 мс
+       конфликтует с borderless-окном игры: картинка мерцает, а overlay то
+       пропадает, то появляется. Позиционируем только при изменении. */
+    if (!was_shown || changed) {
+        SetWindowPos(g_overlay, HWND_TOPMOST,
+            client.left, client.top, client.right - client.left, client.bottom - client.top,
+            SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        InvalidateRect(g_overlay, NULL, FALSE);
+    }
 }
 
 int report_overlay_is_editing(void) {
@@ -805,9 +852,6 @@ int report_overlay_edit_mode(int enable) {
     g_dragMode = DRAG_NONE;
     g_visible = 0;
     report_overlay_sync(1);
-    capture_auto_layout();
-    build_layout();
-    report_overlay_sync(1);
     return 1;
 }
 
@@ -832,6 +876,7 @@ void report_overlay_shutdown(void) {
     report_overlay_hide();
     if (g_overlay && IsWindow(g_overlay)) DestroyWindow(g_overlay);
     g_overlay = NULL;
+    clear_back_buffer();
     clear_fonts();
 }
 

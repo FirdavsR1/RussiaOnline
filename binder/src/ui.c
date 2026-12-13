@@ -60,7 +60,6 @@ static NOTIFYICONDATAW g_tray;
 static int g_trayAdded;
 static int g_trayHintShown;
 static UINT g_taskbarCreatedMsg;
-static HWND g_shade;
 static HWND g_categories;
 static HWND g_binds;
 static HWND g_answers;
@@ -257,7 +256,7 @@ static void switch_page(int page) {
             if (g_pageControls[p][i]) ShowWindow(g_pageControls[p][i], p == page ? SW_SHOW : SW_HIDE);
         }
     }
-    InvalidateRect(g_hwnd, NULL, TRUE);
+    InvalidateRect(g_hwnd, NULL, FALSE);
 }
 
 static int selected_list_data(HWND list) {
@@ -1264,47 +1263,6 @@ static void show_tray_menu(void) {
     PostMessageW(g_hwnd, WM_NULL, 0, 0);
 }
 
-static LRESULT CALLBACK shade_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-    if (msg == WM_NCHITTEST) return HTTRANSPARENT;
-    if (msg == WM_ERASEBKGND) return 1;
-    if (msg == WM_PAINT) {
-        PAINTSTRUCT ps;
-        BeginPaint(hwnd, &ps);
-        EndPaint(hwnd, &ps);
-        return 0;
-    }
-    return DefWindowProcW(hwnd, msg, wParam, lParam);
-}
-
-static void hide_game_shade(void) {
-    if (g_shade && IsWindow(g_shade)) ShowWindow(g_shade, SW_HIDE);
-}
-
-static void show_game_shade(HWND game) {
-    static int registered;
-    RECT rc;
-    if (!game || !IsWindow(game)) { hide_game_shade(); return; }
-    if (!registered) {
-        WNDCLASSW wc;
-        memset(&wc, 0, sizeof(wc));
-        wc.lpfnWndProc = shade_proc;
-        wc.hInstance = g_hInst;
-        wc.lpszClassName = L"ROBShade400";
-        wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
-        RegisterClassW(&wc);
-        registered = 1;
-    }
-    if (!g_shade || !IsWindow(g_shade)) {
-        g_shade = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-            L"ROBShade400", L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, g_hInst, NULL);
-        if (!g_shade) return;
-        SetLayeredWindowAttributes(g_shade, 0, 70, LWA_ALPHA);
-    }
-    if (!GetWindowRect(game, &rc)) return;
-    SetWindowPos(g_shade, HWND_TOPMOST, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
-        SWP_NOACTIVATE | SWP_SHOWWINDOW);
-}
-
 static void focus_window(HWND hwnd) {
     HWND foreground;
     DWORD foreground_thread;
@@ -1343,21 +1301,21 @@ static void sync_game_presentation(void) {
         return;
     }
     if (!IsWindowVisible(g_hwnd)) {
-        hide_game_shade();
         g_gamePresentationActive = -1;
         return;
     }
     game = input_game_window();
     in_game_context = (input_is_game_active() || main_window_is_foreground()) && game && IsWindow(game);
+    /* Не дёргаем topmost-состояние каждые 50 мс: в borderless это даёт
+       мерцание и кратковременное исчезновение окна/overlay. Меняем Z-order
+       только при реальном переходе между игрой и другой программой. */
     if (in_game_context) {
         if (g_gamePresentationActive != 1) {
             SetWindowPos(g_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             g_gamePresentationActive = 1;
         }
-        show_game_shade(game);
     } else if (g_gamePresentationActive != 0) {
-        hide_game_shade();
         SetWindowPos(g_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         g_gamePresentationActive = 0;
@@ -1388,7 +1346,6 @@ void ui_show(void) {
     if (y < mi.rcWork.top) y = mi.rcWork.top;
     g_overGame = game_present;
     g_gamePresentationActive = game_present ? 1 : 0;
-    if (game_present) show_game_shade(game);
     {
         LONG_PTR ex = GetWindowLongPtrW(g_hwnd, GWL_EXSTYLE);
         if (!(ex & WS_EX_LAYERED)) SetWindowLongPtrW(g_hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED);
@@ -1404,7 +1361,6 @@ void ui_show(void) {
 void ui_hide(void) {
     HWND game = input_game_window();
     ShowWindow(g_hwnd, SW_HIDE);
-    hide_game_shade();
     if (g_overGame && game && IsWindow(game)) focus_window(game);
     g_overGame = 0;
     g_gamePresentationActive = -1;
@@ -1601,8 +1557,8 @@ static void paint_card(HDC dc, int x, int y, int r, int b, const wchar_t *captio
 }
 
 static void paint_header(HDC dc, const wchar_t *title, const wchar_t *subtitle) {
-    draw_text(dc, title, CONTENT_X, 75, 850, 104, g_fontTitle, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    draw_text(dc, subtitle, CONTENT_X, 103, 1100, 122, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    draw_text(dc, title, CONTENT_X, 74, 850, 106, g_fontTitle, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    draw_text(dc, subtitle, CONTENT_X, 108, 1100, 124, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 }
 
 static void paint_ui(HWND hwnd, HDC dc) {
@@ -1644,22 +1600,22 @@ static void paint_ui(HWND hwnd, HDC dc) {
         paint_card(dc, 490, 126, 722, 226, L"АКТИВНЫЕ БИНДЫ");
         paint_card(dc, 738, 126, 970, 226, L"ПОСЛЕДНИЙ STATIC ID");
         paint_card(dc, 986, 126, CONTENT_R, 226, L"ВЕРСИЯ");
-        draw_text(dc, input_game_mode(), CONTENT_X + 18, 162, 456, 195, g_fontTitle, COL_OK,
+        draw_text(dc, input_game_mode(), CONTENT_X + 18, 164, 456, 198, g_fontTitle, COL_OK,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         _snwprintf(number, 64, L"%d", bindCount);
-        draw_text(dc, number, 508, 158, 704, 200, g_fontHuge, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, number, 508, 164, 704, 214, g_fontHuge, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         {
             char id[64];
             int confidence = 0;
             wchar_t *w;
             if (!scanner_get_last_id(id, sizeof(id), &confidence) || !*id) strcpy(id, "—");
             w = utf8_to_wide(id);
-            draw_text(dc, w, 756, 162, 952, 198, g_fontHuge, COL_ACCENT_HOT,
+            draw_text(dc, w, 756, 164, 952, 214, g_fontHuge, COL_ACCENT_HOT,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             free(w);
         }
-        draw_text(dc, L"v" APP_VERSION, 1004, 162, 1198, 195, g_fontTitle, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"Majestic edition", 1004, 194, 1198, 214, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"v" APP_VERSION, 1004, 164, 1198, 198, g_fontTitle, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"Majestic edition", 1004, 198, 1198, 218, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         paint_card(dc, CONTENT_X, 244, 850, 438, L"БЫСТРЫЙ СТАРТ");
         paint_card(dc, 866, 244, CONTENT_R, 438, L"СТАТУС СИСТЕМЫ");
@@ -1696,7 +1652,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"КОНТЕКСТ", 966, 286, 1200, 304, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"СОЧЕТАНИЕ КЛАВИШ", 758, 346, 1200, 364, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"СОКРАЩЕНИЯ · ПО ОДНОМУ В СТРОКЕ", 758, 404, 1200, 422, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"ТЕКСТ / КОМАНДА / ШАБЛОН", 758, 496, 1200, 514, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"ТЕКСТ / КОМАНДА / ШАБЛОН", 758, 496, 1058, 514, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"{static} — Static ID · {clipboard} — буфер · {time} / {date}",
             242, 724, 1216, 744, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (g_currentPage == 2) {
@@ -1709,16 +1665,16 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"ЗАДАНИЯ", CONTENT_X + 24, 294, 370, 318, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ОБРАЩЕНИЕ · БЫСТРЫЕ ОТВЕТЫ", CONTENT_X + 24, 382, 680, 406, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"Нажатие кнопки вставляет готовый текст в активное поле. Фокус остаётся в игре, чат не открывается, Enter не нажимается.",
-            CONTENT_X + 24, 542, 694, 590, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+            CONTENT_X + 24, 620, 694, 658, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         draw_text(dc, L"Дописки работают только в чате. В обращениях — только кнопки. Их можно двигать, растягивать и редактировать в режиме раскладки.",
-            CONTENT_X + 24, 610, 694, 654, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+            CONTENT_X + 24, 666, 694, 710, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
     } else if (g_currentPage == 3) {
         paint_header(dc, L"Static ID", L"УДЕРЖИВАЙТЕ КЛАВИШУ · НАВЕДИТЕ РАМКУ · ОТПУСТИТЕ ДЛЯ РАСПОЗНАВАНИЯ");
-        paint_card(dc, CONTENT_X, 126, 718, 306, L"ПОСЛЕДНИЙ STATIC ID");
-        paint_card(dc, 734, 126, CONTENT_R, 306, L"БЫСТРЫЙ СЦЕНАРИЙ");
+        paint_card(dc, CONTENT_X, 126, 718, 314, L"ПОСЛЕДНИЙ STATIC ID");
+        paint_card(dc, 734, 126, CONTENT_R, 314, L"БЫСТРЫЙ СЦЕНАРИЙ");
         paint_card(dc, CONTENT_X, 322, 718, 722, L"НАСТРОЙКИ ЗАХВАТА И ИСТОРИЯ");
         paint_card(dc, 734, 322, CONTENT_R, 722, L"АДМИН-КОМАНДЫ И НАКАЗАНИЯ");
-        draw_text(dc, L"КЛАВИША СКАНИРОВАНИЯ", CONTENT_X + 18, 246, 470, 264, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"КЛАВИША СКАНИРОВАНИЯ", CONTENT_X + 18, 260, 470, 278, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"1  Зажмите клавишу сканера в GTA", 752, 162, 1198, 186, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"2  Наведите рамку на число Static ID", 752, 188, 1198, 212, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"3  Отпустите клавишу — ID попадёт в {static}", 752, 214, 1198, 238, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1728,7 +1684,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"ВЫСОТА", 352, 390, 448, 408, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"СДВИГ X", 464, 390, 560, 408, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"СДВИГ Y", 576, 390, 672, 408, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"ИСТОРИЯ · ДВОЙНОЙ КЛИК — ВЫБРАТЬ", CONTENT_X + 18, 512, 700, 532, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"ИСТОРИЯ · ДВОЙНОЙ КЛИК — ВЫБРАТЬ", CONTENT_X + 18, 516, 700, 536, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"Двойной клик по команде открывает её в редакторе.", 752, 548, 1198, 570,
             g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ШАБЛОН ДЛЯ !dm", 752, 588, 1198, 608, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1739,10 +1695,10 @@ static void paint_ui(HWND hwnd, HDC dc) {
         paint_card(dc, CONTENT_X, 360, 718, 632, L"ПАнель кнопок и обслуживание");
         paint_card(dc, 734, 360, CONTENT_R, 632, L"РАБОТА В ФОНЕ");
         draw_text(dc, L"КЛАВИША ОТКРЫТИЯ ПАНЕЛИ", CONTENT_X + 18, 166, 700, 186, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"Можно назначить одну клавишу или сочетание с Ctrl, Alt, Shift, Win.", CONTENT_X + 18, 256,
-            698, 282, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"Numpad работает по физическому скан-коду, поэтому учитывает NumLock.", CONTENT_X + 18, 292,
-            698, 320, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        draw_text(dc, L"Одна клавиша или Ctrl / Alt / Shift / Win.", CONTENT_X + 18, 254,
+            698, 274, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        draw_text(dc, L"Numpad — по скан-коду, с учётом NumLock.", CONTENT_X + 18, 314,
+            698, 336, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         {
             wchar_t path[MAX_PATH];
             config_path(path, MAX_PATH);
@@ -1759,6 +1715,39 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"Раскладка: движение кнопок, размер за край, двойной клик — текст.",
             752, 524, 1198, 544, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
     }
+}
+
+static void paint_window_buffered(HWND hwnd) {
+    PAINTSTRUCT ps;
+    HDC paint_dc = BeginPaint(hwnd, &ps);
+    RECT rc;
+    HDC mem;
+    HBITMAP bitmap;
+    HGDIOBJ old_bitmap;
+    int w, h;
+    GetClientRect(hwnd, &rc);
+    w = rc.right - rc.left;
+    h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0) {
+        EndPaint(hwnd, &ps);
+        return;
+    }
+    mem = CreateCompatibleDC(paint_dc);
+    bitmap = CreateCompatibleBitmap(paint_dc, w, h);
+    if (!mem || !bitmap) {
+        if (bitmap) DeleteObject(bitmap);
+        if (mem) DeleteDC(mem);
+        paint_ui(hwnd, paint_dc);
+        EndPaint(hwnd, &ps);
+        return;
+    }
+    old_bitmap = SelectObject(mem, bitmap);
+    paint_ui(hwnd, mem);
+    BitBlt(paint_dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old_bitmap);
+    DeleteObject(bitmap);
+    DeleteDC(mem);
+    EndPaint(hwnd, &ps);
 }
 
 static void create_home_page(HWND hwnd) {
@@ -1837,16 +1826,16 @@ static void create_answers_page(HWND hwnd) {
 
 static void create_scan_page(HWND hwnd) {
     g_buildingPage = 3;
-    g_scanValue = make_label(hwnd, L"—", 260, 158, 440, 48, g_fontHuge);
+    g_scanValue = make_label(hwnd, L"—", 260, 164, 440, 36, g_fontTitle);
     g_scanStatusLabel = make_label(hwnd, L"Готов к сканированию", 260, 206, 440, 22, g_fontSmall);
     make_button(hwnd, L"Копировать ID", IDC_SCAN_COPY, 260, 232, 128, 26);
     make_button(hwnd, L"Очистить", IDC_SCAN_CLEAR, 396, 232, 108, 26);
     g_scanManual = make_edit(hwnd, IDC_SCAN_MANUAL, 516, 232, 90, 26, 0);
     make_button(hwnd, L"Применить", IDC_SCAN_USE_MANUAL, 614, 232, 86, 26);
-    g_scanHotkey = make_edit(hwnd, IDC_SCAN_HOTKEY, 260, 270, 200, 26, 0);
-    g_captureScan = make_button(hwnd, L"Назначить", IDC_CAPTURE_SCAN, 468, 270, 232, 26);
-    make_button(hwnd, L"Проверить сканер", IDC_SCAN_TEST, 752, 270, 218, 26);
-    make_button(hwnd, L"Область", IDC_SCAN_PREVIEW, 982, 270, 216, 26);
+    g_scanHotkey = make_edit(hwnd, IDC_SCAN_HOTKEY, 260, 280, 200, 26, 0);
+    g_captureScan = make_button(hwnd, L"Назначить", IDC_CAPTURE_SCAN, 468, 280, 232, 26);
+    make_button(hwnd, L"Проверить сканер", IDC_SCAN_TEST, 752, 280, 218, 26);
+    make_button(hwnd, L"Область", IDC_SCAN_PREVIEW, 982, 280, 216, 26);
 
     g_scanWidth = make_edit(hwnd, IDC_SCAN_WIDTH, 260, 412, 100, 28, 0);
     g_scanHeight = make_edit(hwnd, IDC_SCAN_HEIGHT, 372, 412, 100, 28, 0);
@@ -1903,7 +1892,7 @@ static void create_permanent_controls(HWND hwnd) {
     make_button(hwnd, L"Кнопки обращений", IDC_NAV_ANSWERS, 14, 212, 190, 42);
     make_button(hwnd, L"Static ID", IDC_NAV_SCAN, 14, 260, 190, 42);
     make_button(hwnd, L"Настройки", IDC_NAV_SETTINGS, 14, 308, 190, 42);
-    g_gameStatus = make_label(hwnd, L"● ВНЕ ИГРЫ", 1018, 25, 176, 22, g_fontCaption);
+    g_gameStatus = make_label(hwnd, L"● ВНЕ ИГРЫ", 780, 25, 282, 22, g_fontCaption);
     make_button(hwnd, L"—", IDC_HIDE, 1080, 18, 48, 32);
     make_button(hwnd, L"×", IDC_CLOSE, 1136, 18, 62, 32);
     g_status = make_label(hwnd, g_statusBuffer, CONTENT_X, 748, 974, 20, g_fontSmall);
@@ -1934,13 +1923,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             FillRect((HDC)wParam, &rc, g_bgBrush);
             return 1;
         }
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            HDC dc = BeginPaint(hwnd, &ps);
-            paint_ui(hwnd, dc);
-            EndPaint(hwnd, &ps);
+        case WM_PAINT:
+            paint_window_buffered(hwnd);
             return 0;
-        }
         case WM_NCHITTEST: {
             POINT pt = {(int)(short)LOWORD(lParam), (int)(short)HIWORD(lParam)};
             ScreenToClient(hwnd, &pt);
@@ -1951,12 +1936,17 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             HDC dc = (HDC)wParam;
             HWND ctl = (HWND)lParam;
             HFONT font = (HFONT)SendMessageW(ctl, WM_GETFONT, 0, 0);
-            SetBkMode(dc, TRANSPARENT);
+            int on_base = (ctl == g_gameStatus || ctl == g_status);
+            /* NULL_BRUSH + TRANSPARENT оставлял старые символы под новыми:
+               получались «двойные» Static ID и наезжающий текст. Стираем
+               фон родным цветом карточки/окна перед каждой перерисовкой. */
+            SetBkMode(dc, OPAQUE);
+            SetBkColor(dc, on_base ? COL_BG : COL_CARD);
             if (ctl == g_gameStatus) SetTextColor(dc, input_is_game_active() ? COL_OK : COL_MUTED);
             else if (ctl == g_scanValue) SetTextColor(dc, COL_ACCENT_HOT);
             else if (font == g_fontSmall || font == g_fontCaption) SetTextColor(dc, COL_MUTED);
             else SetTextColor(dc, COL_TEXT);
-            return (LRESULT)GetStockObject(NULL_BRUSH);
+            return (LRESULT)(on_base ? g_bgBrush : g_cardBrush);
         }
         case WM_CTLCOLORBTN: {
             HDC dc = (HDC)wParam;
@@ -2109,7 +2099,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                         config_save();
                         input_register_hotkeys();
                         ui_set_status(L"Настройки сохранены.");
-                        InvalidateRect(hwnd, NULL, TRUE);
+                        InvalidateRect(hwnd, NULL, FALSE);
                     }
                     free(hotkey);
                     return 0;
@@ -2336,9 +2326,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         }
         case WM_TIMER:
             if (wParam == 1) {
-                if (g_gameStatus) SetWindowTextW(g_gameStatus, input_game_mode());
+                const wchar_t *mode = input_game_mode();
+                wchar_t oldMode[128];
+                if (g_gameStatus) {
+                    oldMode[0] = 0;
+                    GetWindowTextW(g_gameStatus, oldMode, 128);
+                    if (wcscmp(oldMode, mode) != 0) SetWindowTextW(g_gameStatus, mode);
+                }
                 if (!g_trayAdded) add_tray();
-                InvalidateRect(hwnd, NULL, FALSE);
             } else if (wParam == 2) {
                 KillTimer(hwnd, 2);
                 scanner_hide_overlay();
@@ -2406,8 +2401,6 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             KillTimer(hwnd, 5);
             KillTimer(hwnd, 6);
             KillTimer(hwnd, 7);
-            if (g_shade && IsWindow(g_shade)) DestroyWindow(g_shade);
-            g_shade = NULL;
             remove_tray();
             report_overlay_shutdown();
             scanner_shutdown();

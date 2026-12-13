@@ -188,7 +188,7 @@ void config_defaults(void) {
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
-    g_config.config_version = 8;
+    g_config.config_version = 9;
     add_category_raw("Быстрые ответы");
     add_category_raw("Персонаж");
     add_category_raw("Задания");
@@ -505,6 +505,23 @@ int config_load(void) {
         }
         g_config.scanner.sound = 0;
         g_config.config_version = 8;
+        config_save();
+    }
+    if (g_config.config_version < 9) {
+        /* В 4.0.1 редактор превращал все кнопки в custom, включая скрытые.
+           Скрытые получали аварийные координаты и оказывались друг на друге.
+           Один раз возвращаем автоматическую раскладку; дальше позиция
+           сохраняется только для кнопки, которую пользователь действительно
+           переместил или растянул. */
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            b->report_custom = 0;
+            b->report_x = 0;
+            b->report_y = 0;
+            b->report_w = 0;
+            b->report_h = 0;
+        }
+        g_config.config_version = 9;
         config_save();
     }
     cJSON_Delete(root);
