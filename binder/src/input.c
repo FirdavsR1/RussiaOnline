@@ -1325,6 +1325,10 @@ cleanup:
     free(b->category);
     free(b->hotkey);
     free(b->value);
+    {
+        int ti;
+        for (ti = 0; ti < b->trigger_count; ti++) free(b->triggers[ti]);
+    }
     free(b->triggers);
     free(work);
     return 0;

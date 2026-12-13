@@ -743,6 +743,7 @@ void ui_refresh_binds(void) {
             wchar_t line[512];
             int row;
             if (b->type == ACTION_KEYS || !b->value || !*b->value) continue;
+            if (b->context == 2 || b->context == 3) continue;
             name = utf8_to_wide(b->name ? b->name : "Ответ");
             cat = utf8_to_wide(b->category ? b->category : "");
             _snwprintf(line, 512, L"%ls%ls%ls\n%ls · %ls", b->enabled ? L"" : L"[выкл] ",

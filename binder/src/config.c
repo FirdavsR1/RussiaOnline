@@ -186,7 +186,7 @@ void config_defaults(void) {
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
-    g_config.config_version = 6;
+    g_config.config_version = 7;
     add_category_raw("Быстрые ответы");
     add_category_raw("Персонаж");
     add_category_raw("Задания");
@@ -214,10 +214,10 @@ void config_defaults(void) {
     add_command("ESP", "Numpad8", "/esp 3");
     add_command("AUTO ESP", "Numpad9", "/dl");
 
-    add_admin_static("DM · 120 минут", "!dm ", "!вь ", "/ajail {static} 120 DM", 0);
-    add_admin_static("DM · 60 минут", "!dm60 ", "!вь60 ", "/ajail {static} 60 DM", 0);
-    add_admin_static("DM · 180 минут", "!dm180 ", "!вь180 ", "/ajail {static} 180 DM", 0);
-    add_admin_static("Вставить Static ID", "!id ", "!шв ", "{static}", 0);
+    add_admin_static("DM · 120 минут", "!dm ", "!вь ", "/ajail {static} 120 DM", 2);
+    add_admin_static("DM · 60 минут", "!dm60 ", "!вь60 ", "/ajail {static} 60 DM", 2);
+    add_admin_static("DM · 180 минут", "!dm180 ", "!вь180 ", "/ajail {static} 180 DM", 2);
+    add_admin_static("Вставить Static ID", "!id ", "!шв ", "{static}", 2);
 }
 
 static char *read_whole_file(const wchar_t *path) {
@@ -401,10 +401,10 @@ int config_load(void) {
             if (strcmp(g_config.categories[i], "Админ · Static ID") == 0) has_admin = 1;
         }
         if (!has_admin) add_category_raw("Админ · Static ID");
-        add_admin_static("DM · 120 минут", "!dm ", "!вь ", "/ajail {static} 120 DM", 0);
-        add_admin_static("DM · 60 минут", "!dm60 ", "!вь60 ", "/ajail {static} 60 DM", 0);
-        add_admin_static("DM · 180 минут", "!dm180 ", "!вь180 ", "/ajail {static} 180 DM", 0);
-        add_admin_static("Вставить Static ID", "!id ", "!шв ", "{static}", 0);
+        add_admin_static("DM · 120 минут", "!dm ", "!вь ", "/ajail {static} 120 DM", 2);
+        add_admin_static("DM · 60 минут", "!dm60 ", "!вь60 ", "/ajail {static} 60 DM", 2);
+        add_admin_static("DM · 180 минут", "!dm180 ", "!вь180 ", "/ajail {static} 180 DM", 2);
+        add_admin_static("Вставить Static ID", "!id ", "!шв ", "{static}", 2);
         g_config.config_version = 2;
     }
     if (g_config.config_version < 3) {
@@ -471,6 +471,17 @@ int config_load(void) {
                 warning, 2);
         }
         g_config.config_version = 6;
+        config_save();
+    }
+    if (g_config.config_version < 7) {
+        /* Админ-команды со Static ID относятся к чату: в тексте обращения
+           «!dm» не должен неожиданно превращаться в /ajail. При желании
+           контекст каждого бинда можно снова изменить в редакторе. */
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            if (b->type == ACTION_ADMIN_STATIC && b->context == 0) b->context = 2;
+        }
+        g_config.config_version = 7;
         config_save();
     }
     cJSON_Delete(root);
@@ -563,10 +574,11 @@ void config_path(wchar_t *out, size_t cap) {
 
 int config_add_category(const char *name) {
     int i;
-    if (!name || !*name || g_config.category_count >= MAX_CATEGORIES) return -1;
+    if (!name || !*name) return -1;
     for (i = 0; i < g_config.category_count; i++) {
         if (strcmp(g_config.categories[i], name) == 0) return i;
     }
+    if (g_config.category_count >= MAX_CATEGORIES) return -1;
     add_category_raw(name);
     config_save();
     return g_config.category_count - 1;
@@ -666,7 +678,7 @@ int config_create_bind(int type, const char *category) {
     b->name = xstrdup(name);
     b->value = xstrdup(value);
     b->type = type;
-    b->context = type == ACTION_TEXT ? 1 : 0;
+    b->context = type == ACTION_TEXT ? 1 : (type == ACTION_ADMIN_STATIC ? 2 : 0);
     b->open_chat = type != ACTION_KEYS;
     b->send_enter = type == ACTION_COMMAND;
     b->trigger_enter = 0;
