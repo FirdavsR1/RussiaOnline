@@ -5,24 +5,26 @@
 Persistent
 SendMode "Event"
 
-helperVersion := "2.11"
+helperVersion := "2.12"
 chatInputMode := false
 reportMode := false
 commandRunning := false
 cursorFree := false
 gameWasSeen := false
 gameMissingChecks := 0
+overlayVisible := false
+overlayUserHidden := false
 
 ; trigger — то, что печатаешь; text — то, что вставляется.
 ; Для каждого сокращения дополнительно создаётся вариант для EN-раскладки:
-; например, русские физические клавиши ку в EN дают re.
+; например, русские физические клавиши прив в EN дают ghbd.
 items := [
-    {trigger: "ку", text: "Здравствуйте, сейчас займусь вашим обращением."},
+    {trigger: "прив", text: "Здравствуйте, сейчас займусь вашим обращением."},
     {trigger: "неотв", text: "Не увидел от вас ответа, закрываю обращение."},
     {trigger: "все", text: "Могу ли ещё чем то помочь?"},
     {trigger: "суть", text: "Изложите пожалуйста суть проблемы."},
     {trigger: "необсуж", text: "Не обсуждаем и не оцениваем работу/наказания других администраторов, подобные вопросы необходимо обсудить с тем, кто выдал наказание/следил за ситуацией."},
-    {trigger: "наказан", text: "Игрок был наказан.`nМогу ли ещё чем то помочь?"},
+    {trigger: "откинут", text: "Игрок был наказан.`nМогу ли ещё чем то помочь?"},
     {trigger: "жди", text: "Сейчас изучу/уточню информацию и вернусь с ответом, ожидайте."},
     {trigger: "несог", text: "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете."},
     {trigger: "адмот", text: "Администрация не предоставляет откаты от своего лица игрокам."},
@@ -30,7 +32,7 @@ items := [
 ]
 
 ; Перевод сокращения по физическим клавишам ЙЦУКЕН -> QWERTY.
-; Поэтому ку и re вызывают один и тот же ответ.
+; Поэтому прив и ghbd вызывают один и тот же ответ.
 MakeEnTrigger(trigger) {
     aliases := Map(
         "й", "q", "ц", "w", "у", "e", "к", "r", "е", "t", "н", "y", "г", "u",
@@ -106,7 +108,7 @@ IsReportInputActive(*) {
 HotIf IsReportInputActive
 for item in items {
     ; * — срабатывает сразу, Z — сбрасывает распознаватель после вставки.
-    ; Без ? шаблон не перехватывает ку/re внутри обычных слов.
+    ; Без ? сокращения не перехватываются внутри обычных слов.
     Hotstring(":ZB0*:" . item.trigger, PasteTemplate.Bind(item.text, item.trigger))
 
     enTrigger := MakeEnTrigger(item.trigger)
@@ -253,7 +255,7 @@ overlay.MarginY := 8
 overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
 overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v" . helperVersion)
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+2 w280", "Клик в ответ: ку / re · RU/EN")
+overlay.Add("Text", "xm y+2 w280", "Клик в ответ: прив / ghbd · RU/EN")
 
 overlay.SetFont("s8 cFFC777 bold", "Segoe UI")
 statusMode := overlay.Add("Text", "xm y+5 w280", "РЕЖИМ: —")
@@ -307,7 +309,15 @@ CloseOldCopies() {
 }
 
 ShowOverlay() {
-    global overlay, overlayVisible
+    global overlay, overlayVisible, overlayUserHidden
+
+    ; Панель существует только в активном окне GTA.
+    if (overlayUserHidden || !IsGameActive()) {
+        overlay.Hide()
+        overlayVisible := false
+        return
+    }
+
     MonitorGetWorkArea(, &left, &top, &right, &bottom)
     width := 300
     x := right - width - 18
@@ -320,18 +330,41 @@ ShowOverlay() {
 }
 
 ToggleOverlay(*) {
-    global overlay, overlayVisible
+    global overlay, overlayVisible, overlayUserHidden
+
+    if !IsGameActive() {
+        if overlayVisible {
+            overlay.Hide()
+            overlayVisible := false
+        }
+        return
+    }
+
     if overlayVisible {
         overlay.Hide()
         overlayVisible := false
+        overlayUserHidden := true
     } else {
+        overlayUserHidden := false
         ShowOverlay()
     }
 }
 
 RefreshOverlay(*) {
     global statusMode, statusNum, statusTemplates, chatInputMode, reportMode, cursorFree
+    global overlay, overlayVisible, overlayUserHidden
     inGame := IsGameActive()
+
+    ; Автоматически показываем в игре и прячем на рабочем столе.
+    if (!inGame) {
+        if (overlayVisible) {
+            overlay.Hide()
+            overlayVisible := false
+        }
+    } else if (!overlayVisible && !overlayUserHidden) {
+        ShowOverlay()
+    }
+
     typing := IsTextInputActive()
 
     if (reportMode && inGame)
@@ -371,7 +404,6 @@ A_TrayMenu.Add("Подсказки вкл/выкл", ToggleOverlay)
 A_IconTip := "Russia Online Helper v" . helperVersion
 
 CloseOldCopies()
-ShowOverlay()
 RefreshOverlay()
 SetTimer RefreshOverlay, 250
 WatchGTA()
