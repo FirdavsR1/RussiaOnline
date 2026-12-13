@@ -537,11 +537,16 @@ static int fallback_bind_from_key(const KBDLLHOOKSTRUCT *k) {
     return -1;
 }
 
-static int scanner_fallback_key(const KBDLLHOOKSTRUCT *k) {
+static int scanner_hotkey_match(const KBDLLHOOKSTRUCT *k) {
     UINT mods = 0, vk = 0;
     if (!g_scannerFallback) return 0;
     if (!parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) return 0;
     return hotkey_vk_matches_key(k, vk) && hotkey_modifiers_match(mods);
+}
+
+static int scanner_fallback_key(const KBDLLHOOKSTRUCT *k) {
+    if (g_chatMode || g_reportMode || g_cursorFree) return 0;
+    return scanner_hotkey_match(k);
 }
 
 static int is_cursor_free_key(const KBDLLHOOKSTRUCT *k) {
@@ -594,7 +599,12 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
 
     if (!input_is_game_active()) {
         /* Сбрасываем только буфер набираемого текста, но не открытые
-           панели: Alt+Tab не должен ничего сворачивать. */
+           панели: Alt+Tab не должен ничего сворачивать. Клавиши в других
+           программах не перехватываем: например, сканер на «3» не должен
+           мешать печатать цифру в браузере. */
+        if (scanner_hotkey_match(k) && key_is_down_once(k->vkCode)) {
+            post_ui_notification(L"Сканер работает только в активном окне GTA.", L"Сканер", L"");
+        }
         if (g_typedLen) {
             g_typedLen = 0;
             g_typed[0] = 0;
@@ -904,14 +914,6 @@ int input_hotkey_equal(const char *a, const char *b) {
     return am == bm && av == bv;
 }
 
-static void input_message_utf8(wchar_t *out, size_t cap, const wchar_t *fmt, const char *arg1, const char *arg2) {
-    wchar_t *a = utf8_to_wide(arg1 ? arg1 : "");
-    wchar_t *b = utf8_to_wide(arg2 ? arg2 : "");
-    _snwprintf(out, cap, fmt, a, b);
-    free(a);
-    free(b);
-}
-
 int input_validate_hotkey(const char *text) {
     UINT mods = 0, vk = 0;
     return parse_hotkey(text, &mods, &vk);
@@ -953,48 +955,25 @@ void input_unregister_hotkeys(void) {
 void input_register_hotkeys(void) {
     UINT mods, vk;
     int i;
-    int failed = 0;
-    wchar_t warning[256];
     if (!g_hwnd) return;
     input_unregister_hotkeys();
     memset(g_bindFallback, 0, sizeof(g_bindFallback));
     g_scannerFallback = 0;
     if (parse_hotkey(g_config.toggle_hotkey, &mods, &vk)) {
-        /* Даже если Windows не даёт зарегистрировать клавишу, её обрабатывают
-           низкоуровневый hook и независимый опрос GetAsyncKeyState. */
+        /* Открытие панели остаётся по-настоящему глобальным. Даже если
+           Windows не даёт зарегистрировать клавишу, работают hook и опрос. */
         RegisterHotKey(g_hwnd, HOTKEY_TOGGLE_ID, mods | MOD_NOREPEAT, vk);
     }
-    if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) {
-        int numpad = (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) || vk == VK_DECIMAL ||
-            vk == VK_ADD || vk == VK_SUBTRACT || vk == VK_MULTIPLY || vk == VK_DIVIDE;
-        if (numpad) {
-            g_scannerFallback = 1;
-        } else if (!RegisterHotKey(g_hwnd, HOTKEY_SCAN_ID, mods | MOD_NOREPEAT, vk)) {
-            g_scannerFallback = 1;
-            if (!failed) input_message_utf8(warning, 256, L"Клавиша сканера %ls занята — включён резервный перехват", g_config.scanner.hotkey, NULL);
-            failed = 1;
-        }
-    }
+    /* Сканер и бинды обрабатывает low-level hook только пока активна GTA.
+       RegisterHotKey делает клавишу глобальной: например, назначенный на
+       сканер «3» переставал печататься в браузере. Теперь вне игры все
+       нажатия проходят в обычную программу без перехвата. */
+    if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) g_scannerFallback = 1;
     for (i = 0; i < g_config.bind_count && i < MAX_BINDS; i++) {
         Bind *b = &g_config.binds[i];
         if (!b->enabled || !b->hotkey || !*b->hotkey) continue;
-        if (parse_hotkey(b->hotkey, &mods, &vk)) {
-            int numpad = (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) || vk == VK_DECIMAL ||
-                vk == VK_ADD || vk == VK_SUBTRACT || vk == VK_MULTIPLY || vk == VK_DIVIDE;
-            if (numpad) {
-                g_bindFallback[i] = 1;
-                continue; /* physical Numpad is handled by the low-level hook */
-            }
-            if (!RegisterHotKey(g_hwnd, HOTKEY_BIND_BASE + i, mods | MOD_NOREPEAT, vk)) {
-                g_bindFallback[i] = 1;
-                if (!failed) {
-                    input_message_utf8(warning, 256, L"Клавиша %ls («%ls») занята — включён резервный перехват", b->hotkey, b->name ? b->name : "бинд");
-                }
-                failed = 1;
-            }
-        }
+        if (parse_hotkey(b->hotkey, &mods, &vk)) g_bindFallback[i] = 1;
     }
-    if (failed) ui_set_status(warning);
 }
 
 void input_capture_hotkey(int target) {

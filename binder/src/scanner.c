@@ -372,9 +372,9 @@ static void ensure_overlay(void) {
         g_overlayClassReady = 1;
     }
     if (!g_overlayFont) {
-        g_overlayFont = CreateFontW(-16, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+        g_overlayFont = CreateFontW(-16, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-        g_overlayBigFont = CreateFontW(-34, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET,
+        g_overlayBigFont = CreateFontW(-34, 0, 0, 0, FW_BOLD, 0, 0, 0, RUSSIAN_CHARSET,
             OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Consolas");
     }
     if (!g_overlay) {

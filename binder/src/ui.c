@@ -1503,7 +1503,17 @@ static void draw_listbox_item(const DRAWITEMSTRUCT *dis) {
         FillRect(dis->hDC, &bar, accent);
         DeleteObject(accent);
     }
-    GetWindowTextW(dis->hwndItem, text, 512);
+    /* В owner-draw LISTBOX текст строки нужно брать через LB_GETTEXT.
+       GetWindowTextW относится ко всему контролу и давал пустые строки. */
+    if (dis->itemID == (UINT)-1) {
+        text[0] = 0;
+    } else {
+        int len = (int)SendMessageW(dis->hwndItem, LB_GETTEXTLEN, dis->itemID, 0);
+        if (len < 0) len = 0;
+        if (len > 511) len = 511;
+        if (len) SendMessageW(dis->hwndItem, LB_GETTEXT, dis->itemID, (LPARAM)text);
+        text[len] = 0;
+    }
     line2 = wcschr(text, L'\n');
     if (line2) *line2++ = 0;
     SetBkMode(dis->hDC, TRANSPARENT);
@@ -1674,7 +1684,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         paint_card(dc, 734, 126, CONTENT_R, 314, L"БЫСТРЫЙ СЦЕНАРИЙ");
         paint_card(dc, CONTENT_X, 322, 718, 722, L"НАСТРОЙКИ ЗАХВАТА И ИСТОРИЯ");
         paint_card(dc, 734, 322, CONTENT_R, 722, L"АДМИН-КОМАНДЫ И НАКАЗАНИЯ");
-        draw_text(dc, L"КЛАВИША СКАНИРОВАНИЯ", CONTENT_X + 18, 260, 470, 278, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"СОЧЕТАНИЕ СКАНИРОВАНИЯ", CONTENT_X + 18, 260, 700, 278, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"1  Зажмите клавишу сканера в GTA", 752, 162, 1198, 186, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"2  Наведите рамку на число Static ID", 752, 188, 1198, 212, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"3  Отпустите клавишу — ID попадёт в {static}", 752, 214, 1198, 238, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -2447,21 +2457,21 @@ int ui_init(int nCmdShow) {
     g_bgBrush = CreateSolidBrush(COL_BG);
     g_fieldBrush = CreateSolidBrush(COL_FIELD);
     g_cardBrush = CreateSolidBrush(COL_CARD);
-    g_font = CreateFontW(-sx(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+    g_font = CreateFontW(-sx(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontSmall = CreateFontW(-sx(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+    g_fontSmall = CreateFontW(-sx(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontCaption = CreateFontW(-sx(11), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+    g_fontCaption = CreateFontW(-sx(11), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontBold = CreateFontW(-sx(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+    g_fontBold = CreateFontW(-sx(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontTitle = CreateFontW(-sx(24), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+    g_fontTitle = CreateFontW(-sx(24), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontLogo = CreateFontW(-sx(24), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET,
+    g_fontLogo = CreateFontW(-sx(24), 0, 0, 0, FW_BOLD, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontHuge = CreateFontW(-sx(34), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+    g_fontHuge = CreateFontW(-sx(34), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontMono = CreateFontW(-sx(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
+    g_fontMono = CreateFontW(-sx(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, RUSSIAN_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
 
     memset(&wc, 0, sizeof(wc));
