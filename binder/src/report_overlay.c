@@ -134,9 +134,9 @@ static void ensure_fonts(int pixel) {
     if (g_font && g_fontPixel == pixel) return;
     clear_fonts();
     g_fontPixel = pixel;
-    g_font = CreateFontW(-pixel, 0, 0, 0, FW_NORMAL, 0, 0, 0, RUSSIAN_CHARSET,
+    g_font = CreateFontW(-pixel, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_boldFont = CreateFontW(-pixel, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
+    g_boldFont = CreateFontW(-pixel, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 }
 

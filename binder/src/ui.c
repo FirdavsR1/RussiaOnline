@@ -154,8 +154,11 @@ static HWND make_edit(HWND parent, int id, int x, int y, int w, int h, int multi
 }
 
 static HWND make_combo(HWND parent, int id, int x, int y, int w, int h) {
+    /* CBS_HASSTRINGS is required for owner-drawn combos: without it
+       CB_GETLBTEXT returns the item-data DWORD instead of the UTF-16 text,
+       which made «Тип» and «Контекст» render as random glyphs. */
     HWND ctl = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP |
-        CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | WS_VSCROLL,
+        CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL,
         sx(x), sx(y), sx(w), sx(h), parent, (HMENU)(INT_PTR)id, g_hInst, NULL);
     set_font(ctl, g_font);
     SendMessageW(ctl, CB_SETITEMHEIGHT, (WPARAM)-1, sx(27));
@@ -202,15 +205,31 @@ static void set_text_utf8(HWND hwnd, const char *text) {
     free(w);
 }
 
+static wchar_t *combo_item_text(HWND combo, int index) {
+    int len;
+    wchar_t *text;
+    if (!combo || index < 0) {
+        wchar_t *empty = (wchar_t *)xmalloc(sizeof(wchar_t));
+        empty[0] = 0;
+        return empty;
+    }
+    len = (int)SendMessageW(combo, CB_GETLBTEXTLEN, index, 0);
+    if (len < 0) len = 0;
+    text = (wchar_t *)xmalloc(((size_t)len + 1) * sizeof(wchar_t));
+    if (len) SendMessageW(combo, CB_GETLBTEXT, index, (LPARAM)text);
+    text[len] = 0;
+    return text;
+}
+
 static void combo_set_utf8(HWND combo, const char *text) {
     wchar_t *w = utf8_to_wide(text ? text : "");
     int i, count = (int)SendMessageW(combo, CB_GETCOUNT, 0, 0);
     int found = -1;
     for (i = 0; i < count; i++) {
-        wchar_t item[256];
-        SendMessageW(combo, CB_GETLBTEXT, i, (LPARAM)item);
-        item[255] = 0;
-        if (wcscmp(item, w) == 0) { found = i; break; }
+        wchar_t *item = combo_item_text(combo, i);
+        int equal = wcscmp(item, w) == 0;
+        free(item);
+        if (equal) { found = i; break; }
     }
     if (found < 0 && *w && count > 0) found = 0;
     SendMessageW(combo, CB_SETCURSEL, found, 0);
@@ -219,11 +238,13 @@ static void combo_set_utf8(HWND combo, const char *text) {
 
 static char *combo_get_utf8(HWND combo) {
     int sel = (int)SendMessageW(combo, CB_GETCURSEL, 0, 0);
-    wchar_t text[256];
+    wchar_t *text;
+    char *utf8;
     if (sel < 0) return xstrdup("");
-    SendMessageW(combo, CB_GETLBTEXT, sel, (LPARAM)text);
-    text[255] = 0;
-    return wide_to_utf8(text);
+    text = combo_item_text(combo, sel);
+    utf8 = wide_to_utf8(text);
+    free(text);
+    return utf8;
 }
 
 static void fill_round(HDC dc, int l, int t, int r, int b, int radius, COLORREF fill, COLORREF border) {
@@ -1537,7 +1558,7 @@ static void draw_listbox_item(const DRAWITEMSTRUCT *dis) {
 }
 
 static void draw_combo_item(const DRAWITEMSTRUCT *dis) {
-    wchar_t text[256] = L"";
+    wchar_t *text;
     RECT rc = dis->rcItem;
     int is_list_item = dis->itemID != (UINT)-1;
     int sel = is_list_item ? (int)dis->itemID
@@ -1545,11 +1566,13 @@ static void draw_combo_item(const DRAWITEMSTRUCT *dis) {
     int selected = is_list_item && (dis->itemState & ODS_SELECTED) != 0;
     HBRUSH brush;
     if (sel >= 0 && sel < (int)SendMessageW(dis->hwndItem, CB_GETCOUNT, 0, 0)) {
-        SendMessageW(dis->hwndItem, CB_GETLBTEXT, sel, (LPARAM)text);
+        text = combo_item_text(dis->hwndItem, sel);
     } else {
-        GetWindowTextW(dis->hwndItem, text, 256);
+        int len = GetWindowTextLengthW(dis->hwndItem);
+        text = (wchar_t *)xmalloc(((size_t)len + 1) * sizeof(wchar_t));
+        if (len) GetWindowTextW(dis->hwndItem, text, len + 1);
+        text[len] = 0;
     }
-    text[255] = 0;
     brush = CreateSolidBrush(selected ? COL_ACCENT_DIM : COL_FIELD);
     FillRect(dis->hDC, &rc, brush);
     DeleteObject(brush);
@@ -1558,6 +1581,7 @@ static void draw_combo_item(const DRAWITEMSTRUCT *dis) {
     SelectObject(dis->hDC, g_font);
     rc.left += sx(9);
     DrawTextW(dis->hDC, text, -1, &rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    free(text);
 }
 
 static void paint_card(HDC dc, int x, int y, int r, int b, const wchar_t *caption) {
@@ -1674,7 +1698,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"ПЕРСОНАЖ", CONTENT_X + 24, 206, 370, 230, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ЗАДАНИЯ", CONTENT_X + 24, 294, 370, 318, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ОБРАЩЕНИЕ · БЫСТРЫЕ ОТВЕТЫ", CONTENT_X + 24, 382, 680, 406, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"Нажатие кнопки вставляет готовый текст в активное поле. Фокус остаётся в игре, чат не открывается, Enter не нажимается.",
+        draw_text(dc, L"Нажатие кнопки кликает поле ответа, вставляет текст и останавливается. Чат и Enter не используются: отправку завершаете вы.",
             CONTENT_X + 24, 620, 694, 658, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         draw_text(dc, L"Дописки работают только в чате. В обращениях — только кнопки. Их можно двигать, растягивать и редактировать в режиме раскладки.",
             CONTENT_X + 24, 666, 694, 710, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
@@ -2457,21 +2481,21 @@ int ui_init(int nCmdShow) {
     g_bgBrush = CreateSolidBrush(COL_BG);
     g_fieldBrush = CreateSolidBrush(COL_FIELD);
     g_cardBrush = CreateSolidBrush(COL_CARD);
-    g_font = CreateFontW(-sx(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, RUSSIAN_CHARSET,
+    g_font = CreateFontW(-sx(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontSmall = CreateFontW(-sx(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, RUSSIAN_CHARSET,
+    g_fontSmall = CreateFontW(-sx(12), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontCaption = CreateFontW(-sx(11), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
+    g_fontCaption = CreateFontW(-sx(11), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontBold = CreateFontW(-sx(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
+    g_fontBold = CreateFontW(-sx(14), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontTitle = CreateFontW(-sx(24), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
+    g_fontTitle = CreateFontW(-sx(24), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontLogo = CreateFontW(-sx(24), 0, 0, 0, FW_BOLD, 0, 0, 0, RUSSIAN_CHARSET,
+    g_fontLogo = CreateFontW(-sx(24), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontHuge = CreateFontW(-sx(34), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, RUSSIAN_CHARSET,
+    g_fontHuge = CreateFontW(-sx(34), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_fontMono = CreateFontW(-sx(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, RUSSIAN_CHARSET,
+    g_fontMono = CreateFontW(-sx(13), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH, L"Consolas");
 
     memset(&wc, 0, sizeof(wc));

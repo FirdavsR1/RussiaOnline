@@ -13,6 +13,7 @@ typedef struct {
     int from_trigger;
     int force_enter;
     int restore_clipboard;
+    int report_click;
 } ExecWorker;
 
 static HHOOK g_hook = NULL;
@@ -26,6 +27,10 @@ static BOOL g_lastGameResult = FALSE;
 static wchar_t g_typed[256];
 static int g_typedLen = 0;
 static int g_keyDown[256];
+/* Physical key state seen by the low-level hook. GetAsyncKeyState() alone is
+   not reliable inside the hook while a captured modifier is being swallowed,
+   so remember the key events ourselves as well. */
+static BYTE g_physDown[256];
 static BYTE g_swallowKeyUp[256];
 static int g_adminPendingBind = -1;
 static int g_adminPendingErase = 0;
@@ -60,6 +65,35 @@ static void post_execute_message(int index, int erase_chars, int from_trigger, i
     msg->erase_chars = erase_chars;
     msg->force_enter = force_enter;
     PostMessageW(g_hwnd, WM_APP_EXECUTE, (WPARAM)msg, from_trigger ? 1 : 0);
+}
+
+static int physical_key_down(UINT vk) {
+    if (vk < 256 && g_physDown[vk]) return 1;
+    return (GetAsyncKeyState((int)vk) & 0x8000) != 0;
+}
+
+static int physical_ctrl_down(void) {
+    return physical_key_down(VK_CONTROL) || physical_key_down(VK_LCONTROL) || physical_key_down(VK_RCONTROL);
+}
+
+static int physical_alt_down(void) {
+    return physical_key_down(VK_MENU) || physical_key_down(VK_LMENU) || physical_key_down(VK_RMENU);
+}
+
+static int physical_shift_down(void) {
+    return physical_key_down(VK_SHIFT) || physical_key_down(VK_LSHIFT) || physical_key_down(VK_RSHIFT);
+}
+
+static int physical_win_down(void) {
+    return physical_key_down(VK_LWIN) || physical_key_down(VK_RWIN);
+}
+
+static int hotkey_modifiers_state_match(UINT mods) {
+    if (((mods & MOD_CONTROL) != 0) != (physical_ctrl_down() != 0)) return 0;
+    if (((mods & MOD_ALT) != 0) != (physical_alt_down() != 0)) return 0;
+    if (((mods & MOD_SHIFT) != 0) != (physical_shift_down() != 0)) return 0;
+    if (((mods & MOD_WIN) != 0) != (physical_win_down() != 0)) return 0;
+    return 1;
 }
 
 static int ascii_ieq(const char *a, const char *b) {
@@ -407,10 +441,13 @@ static void capture_key(const KBDLLHOOKSTRUCT *k) {
         return;
     }
 
-    if (GetAsyncKeyState(VK_CONTROL) & 0x8000) strcat(combo, "Ctrl+");
-    if (GetAsyncKeyState(VK_MENU) & 0x8000) strcat(combo, "Alt+");
-    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) strcat(combo, "Shift+");
-    if ((GetAsyncKeyState(VK_LWIN) & 0x8000) || (GetAsyncKeyState(VK_RWIN) & 0x8000)) strcat(combo, "Win+");
+    /* Modifier state must come from the hook's own physical key tracking:
+       while capturing, the modifier keydown is swallowed before the main
+       key arrives, and GetAsyncKeyState() may already report it as released. */
+    if (physical_ctrl_down()) strcat(combo, "Ctrl+");
+    if (physical_alt_down()) strcat(combo, "Alt+");
+    if (physical_shift_down()) strcat(combo, "Shift+");
+    if (physical_win_down()) strcat(combo, "Win+");
 
     /* При выключенном NumLock Windows присылает VK_END/VK_DOWN и т. п.
        Скан-код позволяет сохранить именно физическую клавишу Numpad. */
@@ -459,15 +496,7 @@ key_ready:
 }
 
 static int hotkey_modifiers_match(UINT mods) {
-    int ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
-    int alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-    int shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-    int win = ((GetAsyncKeyState(VK_LWIN) & 0x8000) != 0) || ((GetAsyncKeyState(VK_RWIN) & 0x8000) != 0);
-    if (((mods & MOD_CONTROL) != 0) != ctrl) return 0;
-    if (((mods & MOD_ALT) != 0) != alt) return 0;
-    if (((mods & MOD_SHIFT) != 0) != shift) return 0;
-    if (((mods & MOD_WIN) != 0) != win) return 0;
-    return 1;
+    return hotkey_modifiers_state_match(mods);
 }
 
 /* Numpad scan codes do not depend on NumLock. RegisterHotKey cannot distinguish
@@ -564,13 +593,15 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     if (code != HC_ACTION || !k) return CallNextHookEx(g_hook, code, wParam, lParam);
     if (k->flags & LLKHF_INJECTED) return CallNextHookEx(g_hook, code, wParam, lParam);
 
-    if (g_captureActive && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
+    down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
+    if (k->vkCode < 256) g_physDown[k->vkCode] = down ? 1 : 0;
+
+    if (g_captureActive && down) {
         if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
         capture_key(k);
         return 1;
     }
 
-    down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
     if (!down) {
         if (k->vkCode < 256) {
             g_keyDown[k->vkCode] = 0;
@@ -924,7 +955,7 @@ static int hotkey_vk_is_down(UINT vk) {
         VK_INSERT, VK_END, VK_DOWN, VK_NEXT, VK_LEFT,
         VK_CLEAR, VK_RIGHT, VK_HOME, VK_UP, VK_PRIOR
     };
-    if (GetAsyncKeyState((int)vk) & 0x8000) return 1;
+    if (physical_key_down(vk)) return 1;
     /* При выключенном NumLock физическая клавиша Numpad приходит как
        навигационная. Проверяем оба варианта, чтобы удержание сканера
        не обрывалось после отпускания. */
@@ -983,6 +1014,32 @@ void input_capture_hotkey(int target) {
     /* Если пользователь передумал и ушёл в игру, не оставляем перехват
        клавиатуры навсегда. */
     if (g_hwnd) SetTimer(g_hwnd, 7, 10000, NULL);
+}
+
+static int click_report_field(void) {
+    HWND game = input_game_window();
+    RECT client;
+    POINT origin = {0, 0};
+    INPUT in[2];
+    int width, height, x, y;
+    if (!game || !IsWindow(game) || !GetClientRect(game, &client)) return 0;
+    if (!ClientToScreen(game, &origin)) return 0;
+    width = client.right - client.left;
+    height = client.bottom - client.top;
+    if (width < 320 || height < 200) return 0;
+    /* Поле ответа в F2 → Обращения: нижняя часть правой панели.
+       Координаты считаются от клиентской области, поэтому одинаково
+       работают в оконном и borderless-режиме и не зависят от DPI. */
+    x = origin.x + width * 79 / 100;
+    y = origin.y + height * 77 / 100;
+    if (!SetCursorPos(x, y)) return 0;
+    Sleep(45);
+    memset(in, 0, sizeof(in));
+    in[0].type = INPUT_MOUSE;
+    in[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+    in[1].type = INPUT_MOUSE;
+    in[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    return SendInput(2, in, sizeof(INPUT)) == 2;
 }
 
 static int send_paste(void) {
@@ -1308,6 +1365,15 @@ static DWORD WINAPI exec_worker(LPVOID param) {
         value = utf8_to_wide(expanded);
     }
 
+    if (work->report_click) {
+        /* Кнопка обращения не должна печатать вслепую: сначала фокус
+           ставится в поле ответа, затем туда вставляется текст. Enter
+           намеренно не отправляется — пользователь проверяет и отправляет. */
+        if (b->type == ACTION_KEYS || !input_is_game_active()) goto cleanup;
+        if (!click_report_field()) goto cleanup;
+        Sleep(140);
+    }
+
     if (work->from_trigger) {
         if (!send_backspaces(work->erase_chars)) goto cleanup;
         Sleep(25);
@@ -1324,10 +1390,9 @@ static DWORD WINAPI exec_worker(LPVOID param) {
     if (b->type == ACTION_KEYS) {
         send_key_combo(b->value ? b->value : "");
     } else {
-        /* Кнопка overlay создаётся с WS_EX_NOACTIVATE: не переключаем
-           foreground и не кликаем по игре, чтобы CEF не потерял поле
-           активного обращения. Для обычных биндов это тоже безопасно:
-           горячая клавиша уже пришла из активного окна GTA. */
+        /* Окно биндера не активируется, поэтому после клика по кнопке
+           фокус остаётся у игры. Для кнопки обращения перед этим явно
+           поставлен клик в поле ответа; обычные бинды приходят из GTA. */
         if (restore_clipboard) clipboard_backup_save(&backup);
         if (clipboard_set_text(value)) {
             Sleep(35);
@@ -1421,6 +1486,7 @@ void input_execute_report_bind(int index) {
     work->from_trigger = 0;
     work->force_enter = 0;
     work->restore_clipboard = g_config.restore_clipboard;
+    work->report_click = 1;
     thread = CreateThread(NULL, 0, exec_worker, work, 0, NULL);
     if (thread) CloseHandle(thread);
     else free(work);
