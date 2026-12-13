@@ -1,0 +1,415 @@
+#include "app.h"
+#include "../third_party/cjson/cJSON.h"
+
+#ifndef CP_UTF8
+#define CP_UTF8 65001
+#endif
+
+char *xstrdup(const char *s) {
+    size_t n;
+    char *p;
+    if (!s) return NULL;
+    n = strlen(s) + 1;
+    p = (char *)xmalloc(n);
+    memcpy(p, s, n);
+    return p;
+}
+
+void *xmalloc(size_t n) {
+    void *p = malloc(n ? n : 1);
+    if (!p) ExitProcess(1);
+    return p;
+}
+
+void *xrealloc(void *p, size_t n) {
+    void *q = realloc(p, n ? n : 1);
+    if (!q) ExitProcess(1);
+    return q;
+}
+
+char *wide_to_utf8_n(const wchar_t *w, int len) {
+    int n;
+    char *out;
+    if (!w) return xstrdup("");
+    n = WideCharToMultiByte(CP_UTF8, 0, w, len, NULL, 0, NULL, NULL);
+    out = (char *)xmalloc((size_t)n + 1);
+    WideCharToMultiByte(CP_UTF8, 0, w, len, out, n, NULL, NULL);
+    out[n] = 0;
+    return out;
+}
+
+char *wide_to_utf8(const wchar_t *w) {
+    return wide_to_utf8_n(w, -1);
+}
+
+wchar_t *utf8_to_wide_n(const char *s, int len) {
+    int n;
+    wchar_t *out;
+    if (!s) s = "";
+    n = MultiByteToWideChar(CP_UTF8, 0, s, len, NULL, 0);
+    out = (wchar_t *)xmalloc(((size_t)n + 1) * sizeof(wchar_t));
+    MultiByteToWideChar(CP_UTF8, 0, s, len, out, n);
+    out[n] = 0;
+    return out;
+}
+
+wchar_t *utf8_to_wide(const char *s) {
+    return utf8_to_wide_n(s, -1);
+}
+
+static void free_bind(Bind *b) {
+    int i;
+    if (!b) return;
+    free(b->name);
+    free(b->category);
+    free(b->hotkey);
+    free(b->value);
+    for (i = 0; i < b->trigger_count; i++) free(b->triggers[i]);
+    free(b->triggers);
+    memset(b, 0, sizeof(*b));
+}
+
+void config_free(void) {
+    int i;
+    free(g_config.toggle_hotkey);
+    g_config.toggle_hotkey = NULL;
+    for (i = 0; i < g_config.category_count; i++) free(g_config.categories[i]);
+    free(g_config.categories);
+    g_config.categories = NULL;
+    g_config.category_count = 0;
+    for (i = 0; i < g_config.bind_count; i++) free_bind(&g_config.binds[i]);
+    free(g_config.binds);
+    g_config.binds = NULL;
+    g_config.bind_count = 0;
+}
+
+static void add_category_raw(const char *name) {
+    if (g_config.category_count >= MAX_CATEGORIES) return;
+    g_config.categories = (char **)xrealloc(g_config.categories, sizeof(char *) * (g_config.category_count + 1));
+    g_config.categories[g_config.category_count++] = xstrdup(name);
+}
+
+static Bind *new_bind(const char *category, const char *name, int type, const char *value) {
+    Bind *b;
+    if (g_config.bind_count >= MAX_BINDS) return NULL;
+    g_config.binds = (Bind *)xrealloc(g_config.binds, sizeof(Bind) * (g_config.bind_count + 1));
+    b = &g_config.binds[g_config.bind_count++];
+    memset(b, 0, sizeof(*b));
+    b->name = xstrdup(name);
+    b->category = xstrdup(category);
+    b->hotkey = xstrdup("");
+    b->value = xstrdup(value ? value : "");
+    b->type = type;
+    b->enabled = 1;
+    b->only_reports = (type == ACTION_TEXT);
+    b->context = (type == ACTION_TEXT) ? 1 : ((type == ACTION_COMMAND) ? 3 : 0);
+    b->open_chat = (type != ACTION_KEYS);
+    b->send_enter = (type == ACTION_COMMAND);
+    return b;
+}
+
+static void add_triggers(Bind *b, const char **triggers, int count) {
+    int i;
+    if (!b) return;
+    for (i = 0; i < count && b->trigger_count < MAX_TRIGGERS; i++) {
+        b->triggers = (char **)xrealloc(b->triggers, sizeof(char *) * (b->trigger_count + 1));
+        b->triggers[b->trigger_count++] = xstrdup(triggers[i]);
+    }
+}
+
+static void add_quick(const char *name, const char *value, const char **triggers, int count) {
+    Bind *b = new_bind("Быстрые ответы", name, ACTION_TEXT, value);
+    if (b) add_triggers(b, triggers, count);
+}
+
+static void add_command(const char *name, const char *hotkey, const char *command) {
+    Bind *b = new_bind("Игровые команды", name, ACTION_COMMAND, command);
+    if (!b) return;
+    free(b->hotkey);
+    b->hotkey = xstrdup(hotkey);
+}
+
+void config_defaults(void) {
+    static const char *t_ku[] = {"ку ", "re "};
+    static const char *t_vse[] = {"все ", "dct "};
+    static const char *t_mogu[] = {"могу ", "мог ", "vjue ", "vju "};
+    static const char *t_sut[] = {"суть ", "cenm "};
+    static const char *t_neobs[] = {"необсуж ", "ytj,ce; "};
+    static const char *t_otkinut[] = {"откинут ", "jnrbyen "};
+    static const char *t_zhdi[] = {"жди ", "уточню ", ";lb ", "enjxy. "};
+    static const char *t_nesog[] = {"несог ", "динах ", "ytcju ", "lbyf[ "};
+    static const char *t_admot[] = {"адмот ", "адфикс ", "flvjn ", "flabrc "};
+    static const char *t_polsit[] = {"полсит ", "налк ", "gjkcbn ", "yfkr "};
+
+    config_free();
+    g_config.toggle_hotkey = xstrdup("Alt+E");
+    g_config.restore_clipboard = 1;
+    add_category_raw("Быстрые ответы");
+    add_category_raw("Игровые команды");
+    add_category_raw("Свои бинды");
+
+    add_quick("Приветствие", "Здравствуйте, сейчас займусь вашим обращением.", t_ku, 2);
+    add_quick("Нет ответа", "Не увидел от вас ответа, закрываю обращение.", t_vse, 2);
+    add_quick("Чем ещё помочь?", "Могу ли ещё чем то помочь?", t_mogu, 4);
+    add_quick("Суть проблемы", "Изложите пожалуйста суть проблемы.", t_sut, 2);
+    add_quick("Чужое наказание", "Не обсуждаем и не оцениваем работу/наказания других администраторов, подобные вопросы необходимо обсудить с тем, кто выдал наказание/следил за ситуацией.", t_neobs, 2);
+    add_quick("Ответ о наказании", "Игрок был наказан.\nМогу ли ещё чем то помочь?", t_otkinut, 2);
+    add_quick("Уточняю", "Сейчас изучу/уточню информацию и вернусь с ответом, ожидайте.", t_zhdi, 4);
+    add_quick("Несогласие", "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете.", t_nesog, 4);
+    add_quick("Откат", "Администрация не предоставляет откаты от своего лица игрокам.", t_admot, 4);
+    add_quick("Полная ситуация", "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете.", t_polsit, 4);
+
+    add_command("Админ крыша", "Numpad1", "/ctp 2578 -2025 113");
+    add_command("SPECOFF", "Numpad7", "/specoff");
+    add_command("ESP", "Numpad8", "/esp 3");
+    add_command("AUTO ESP", "Numpad9", "/dl");
+}
+
+static char *read_whole_file(const wchar_t *path) {
+    FILE *f = _wfopen(path, L"rb");
+    long size;
+    char *buf;
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    buf = (char *)xmalloc((size_t)size + 1);
+    if (size > 0) fread(buf, 1, (size_t)size, f);
+    buf[size] = 0;
+    fclose(f);
+    return buf;
+}
+
+static int write_whole_file(const wchar_t *path, const char *data) {
+    FILE *f = _wfopen(path, L"wb");
+    if (!f) return 0;
+    fwrite(data, 1, strlen(data), f);
+    fclose(f);
+    return 1;
+}
+
+static char *json_string(cJSON *obj, const char *key, const char *fallback) {
+    cJSON *v = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (cJSON_IsString(v) && v->valuestring) return xstrdup(v->valuestring);
+    return xstrdup(fallback ? fallback : "");
+}
+
+static int json_int(cJSON *obj, const char *key, int fallback) {
+    cJSON *v = cJSON_GetObjectItemCaseSensitive(obj, key);
+    if (cJSON_IsNumber(v)) return v->valueint;
+    return fallback;
+}
+
+static void parse_bind(cJSON *obj) {
+    Bind *b;
+    cJSON *triggers;
+    const char *category = "";
+    const char *name = "Бинд";
+    cJSON *v;
+    int i;
+
+    v = cJSON_GetObjectItemCaseSensitive(obj, "category");
+    if (cJSON_IsString(v)) category = v->valuestring;
+    v = cJSON_GetObjectItemCaseSensitive(obj, "name");
+    if (cJSON_IsString(v)) name = v->valuestring;
+    b = new_bind(category, name, ACTION_TEXT, "");
+    if (!b) return;
+    free(b->hotkey);
+    b->hotkey = json_string(obj, "hotkey", "");
+    b->type = json_int(obj, "type", ACTION_TEXT);
+    b->enabled = json_int(obj, "enabled", 1);
+    b->only_reports = json_int(obj, "onlyReports", b->type == ACTION_TEXT);
+    b->context = json_int(obj, "context", b->only_reports ? 1 : 0);
+    b->open_chat = json_int(obj, "openChat", b->type != ACTION_KEYS);
+    b->send_enter = json_int(obj, "sendEnter", b->type == ACTION_COMMAND);
+    free(b->value);
+    b->value = json_string(obj, "value", "");
+    triggers = cJSON_GetObjectItemCaseSensitive(obj, "triggers");
+    if (cJSON_IsArray(triggers)) {
+        for (i = 0; i < cJSON_GetArraySize(triggers) && b->trigger_count < MAX_TRIGGERS; i++) {
+            cJSON *t = cJSON_GetArrayItem(triggers, i);
+            if (cJSON_IsString(t)) {
+                b->triggers = (char **)xrealloc(b->triggers, sizeof(char *) * (b->trigger_count + 1));
+                b->triggers[b->trigger_count++] = xstrdup(t->valuestring);
+            }
+        }
+    }
+}
+
+int config_load(void) {
+    wchar_t path[MAX_PATH];
+    char *data;
+    cJSON *root = NULL;
+    cJSON *cats, *binds, *item;
+    int i;
+
+    config_path(path, MAX_PATH);
+    data = read_whole_file(path);
+    if (!data) {
+        config_defaults();
+        config_save();
+        return 1;
+    }
+    root = cJSON_Parse(data);
+    free(data);
+    if (!root) {
+        config_defaults();
+        return 0;
+    }
+
+    config_free();
+    g_config.toggle_hotkey = json_string(root, "toggleHotkey", "Alt+E");
+    g_config.restore_clipboard = json_int(root, "restoreClipboard", 1);
+
+    cats = cJSON_GetObjectItemCaseSensitive(root, "categories");
+    if (cJSON_IsArray(cats)) {
+        for (i = 0; i < cJSON_GetArraySize(cats); i++) {
+            item = cJSON_GetArrayItem(cats, i);
+            if (cJSON_IsString(item)) add_category_raw(item->valuestring);
+        }
+    }
+    if (g_config.category_count == 0) {
+        add_category_raw("Быстрые ответы");
+        add_category_raw("Игровые команды");
+        add_category_raw("Свои бинды");
+    }
+
+    binds = cJSON_GetObjectItemCaseSensitive(root, "binds");
+    if (cJSON_IsArray(binds)) {
+        for (i = 0; i < cJSON_GetArraySize(binds); i++) {
+            item = cJSON_GetArrayItem(binds, i);
+            if (cJSON_IsObject(item)) parse_bind(item);
+        }
+    }
+    cJSON_Delete(root);
+    return 1;
+}
+
+int config_save(void) {
+    cJSON *root = cJSON_CreateObject();
+    cJSON *cats = cJSON_CreateArray();
+    cJSON *binds = cJSON_CreateArray();
+    wchar_t path[MAX_PATH];
+    char *printed;
+    int ok, i, j;
+
+    cJSON_AddStringToObject(root, "toggleHotkey", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
+    cJSON_AddBoolToObject(root, "restoreClipboard", g_config.restore_clipboard);
+    for (i = 0; i < g_config.category_count; i++) {
+        cJSON_AddItemToArray(cats, cJSON_CreateString(g_config.categories[i]));
+    }
+    cJSON_AddItemToObject(root, "categories", cats);
+
+    for (i = 0; i < g_config.bind_count; i++) {
+        Bind *b = &g_config.binds[i];
+        cJSON *obj = cJSON_CreateObject();
+        cJSON *trigs = cJSON_CreateArray();
+        cJSON_AddStringToObject(obj, "name", b->name ? b->name : "");
+        cJSON_AddStringToObject(obj, "category", b->category ? b->category : "");
+        cJSON_AddStringToObject(obj, "hotkey", b->hotkey ? b->hotkey : "");
+        cJSON_AddNumberToObject(obj, "type", b->type);
+        cJSON_AddBoolToObject(obj, "enabled", b->enabled);
+        cJSON_AddBoolToObject(obj, "onlyReports", b->context == 1);
+        cJSON_AddNumberToObject(obj, "context", b->context);
+        cJSON_AddBoolToObject(obj, "openChat", b->open_chat);
+        cJSON_AddBoolToObject(obj, "sendEnter", b->send_enter);
+        cJSON_AddStringToObject(obj, "value", b->value ? b->value : "");
+        for (j = 0; j < b->trigger_count; j++) {
+            cJSON_AddItemToArray(trigs, cJSON_CreateString(b->triggers[j]));
+        }
+        cJSON_AddItemToObject(obj, "triggers", trigs);
+        cJSON_AddItemToArray(binds, obj);
+    }
+    cJSON_AddItemToObject(root, "binds", binds);
+    printed = cJSON_Print(root);
+    config_path(path, MAX_PATH);
+    ok = write_whole_file(path, printed);
+    cJSON_free(printed);
+    cJSON_Delete(root);
+    return ok;
+}
+
+void config_path(wchar_t *out, size_t cap) {
+    wchar_t appdata[MAX_PATH];
+    if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, appdata))) {
+        _snwprintf(out, cap, L"%s\\RussiaOnlineBinder", appdata);
+        CreateDirectoryW(out, NULL);
+        _snwprintf(out, cap, L"%s\\RussiaOnlineBinder\\config.json", appdata);
+    } else {
+        _snwprintf(out, cap, L"binder_config.json");
+    }
+}
+
+int config_add_category(const char *name) {
+    int i;
+    if (!name || !*name || g_config.category_count >= MAX_CATEGORIES) return -1;
+    for (i = 0; i < g_config.category_count; i++) {
+        if (strcmp(g_config.categories[i], name) == 0) return i;
+    }
+    add_category_raw(name);
+    config_save();
+    return g_config.category_count - 1;
+}
+
+int config_rename_category(int index, const char *name) {
+    int i;
+    char *old;
+    if (index < 0 || index >= g_config.category_count || !name || !*name) return 0;
+    old = g_config.categories[index];
+    g_config.categories[index] = xstrdup(name);
+    for (i = 0; i < g_config.bind_count; i++) {
+        if (g_config.binds[i].category && strcmp(g_config.binds[i].category, old) == 0) {
+            free(g_config.binds[i].category);
+            g_config.binds[i].category = xstrdup(name);
+        }
+    }
+    free(old);
+    config_save();
+    return 1;
+}
+
+void config_delete_category(int index) {
+    int i;
+    char *name;
+    if (index < 0 || index >= g_config.category_count) return;
+    name = xstrdup(g_config.categories[index]);
+    for (i = g_config.bind_count - 1; i >= 0; i--) {
+        if (g_config.binds[i].category && strcmp(g_config.binds[i].category, name) == 0) {
+            config_delete_bind(i);
+        }
+    }
+    free(g_config.categories[index]);
+    for (i = index; i < g_config.category_count - 1; i++) {
+        g_config.categories[i] = g_config.categories[i + 1];
+    }
+    g_config.category_count--;
+    free(name);
+    config_save();
+}
+
+int config_add_bind(const char *category) {
+    Bind *b;
+    if (g_config.bind_count >= MAX_BINDS) return -1;
+    b = new_bind(category && *category ? category : (g_config.category_count ? g_config.categories[0] : ""), "Новый бинд", ACTION_TEXT, "");
+    if (!b) return -1;
+    b->only_reports = 1;
+    b->context = 1;
+    config_save();
+    return g_config.bind_count - 1;
+}
+
+void config_delete_bind(int index) {
+    int i;
+    if (index < 0 || index >= g_config.bind_count) return;
+    free_bind(&g_config.binds[index]);
+    for (i = index; i < g_config.bind_count - 1; i++) {
+        g_config.binds[i] = g_config.binds[i + 1];
+    }
+    g_config.bind_count--;
+    config_save();
+}
+
+Bind *config_bind_at(int index) {
+    if (index < 0 || index >= g_config.bind_count) return NULL;
+    return &g_config.binds[index];
+}

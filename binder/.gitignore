@@ -1,0 +1,5 @@
+.build-tools/
+app.res
+main.lib
+*.pdb
+*.ilk
