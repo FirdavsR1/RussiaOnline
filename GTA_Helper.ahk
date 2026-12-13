@@ -5,10 +5,11 @@
 Persistent
 SendMode "Event"
 
-helperVersion := "2.10"
+helperVersion := "2.11"
 chatInputMode := false
 reportMode := false
 commandRunning := false
+cursorFree := false
 gameWasSeen := false
 gameMissingChecks := 0
 
@@ -98,8 +99,8 @@ WatchGTA(*) {
 }
 
 IsReportInputActive(*) {
-    global reportMode
-    return reportMode && IsGameActive()
+    global reportMode, cursorFree
+    return reportMode && !cursorFree && IsGameActive()
 }
 
 HotIf IsReportInputActive
@@ -152,9 +153,10 @@ ClearChatInput() {
 }
 
 ClearAllModes() {
-    global chatInputMode, reportMode
+    global chatInputMode, reportMode, cursorFree
     chatInputMode := false
     reportMode := false
+    cursorFree := false
     Hotstring("Reset")
 }
 
@@ -166,10 +168,23 @@ MarkChatInput() {
     SetTimer ClearChatInput, -120000
 }
 
+ToggleCursorFree(*) {
+    global cursorFree, chatInputMode, reportMode
+    ; Во время ввода текста та же клавиша является обычным символом ё/`.
+    if (chatInputMode || reportMode)
+        return
+    cursorFree := !cursorFree
+    Hotstring("Reset")
+}
+
 ToggleReportMode() {
-    global chatInputMode, reportMode
+    global chatInputMode, reportMode, cursorFree
     if (chatInputMode || IsTextInputActive())
         return
+    if (cursorFree) {
+        ShowBlockedTip("Свободный курсор: сначала нажми ё")
+        return
+    }
     reportMode := !reportMode
     Hotstring("Reset")
 }
@@ -212,6 +227,7 @@ ToggleOverlayGuarded() {
 ~F2::ToggleReportMode()
 ~Escape::ClearAllModes()
 ~LButton::Hotstring("Reset")
+~SC029::ToggleCursorFree()
 
 Numpad1::RunGuarded("/ctp 2578 -2025 113")
 NumpadEnd::RunGuarded("/ctp 2578 -2025 113")
@@ -273,6 +289,7 @@ for bind in bindHints {
 
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
 overlay.Add("Text", "xm y+9 w280 Center", "T — чат · 4 — обращения: Num отключены")
+overlay.Add("Text", "xm y+2 w280 Center", "ё — курсор: в этом режиме 4 не работает")
 overlay.Add("Text", "xm y+2 w280 Center", "Ctrl + Alt + H — подсказки · выход вместе с GTA")
 
 CloseOldCopies() {
@@ -313,7 +330,7 @@ ToggleOverlay(*) {
 }
 
 RefreshOverlay(*) {
-    global statusMode, statusNum, statusTemplates, chatInputMode, reportMode
+    global statusMode, statusNum, statusTemplates, chatInputMode, reportMode, cursorFree
     inGame := IsGameActive()
     typing := IsTextInputActive()
 
@@ -321,6 +338,8 @@ RefreshOverlay(*) {
         mode := "ОБРАЩЕНИЯ"
     else if (chatInputMode && inGame)
         mode := "ЧАТ"
+    else if (cursorFree && inGame)
+        mode := "ИГРА · КУРСОР"
     else if inGame
         mode := "ИГРА"
     else
