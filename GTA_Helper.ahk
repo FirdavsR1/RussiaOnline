@@ -5,7 +5,7 @@
 Persistent
 SendMode "Event"
 
-helperVersion := "2.13"
+helperVersion := "2.14"
 chatInputMode := false
 reportMode := false
 commandRunning := false
@@ -107,15 +107,16 @@ IsReportInputActive(*) {
 
 HotIf IsReportInputActive
 for item in items {
-    ; Срабатывает только на сокращение, окружённое пробелами: " ку ", " откинут ".
-    ; * — сразу после последнего пробела, Z — сброс распознавателя после вставки.
-    spacedTrigger := " " . item.trigger . " "
-    Hotstring(":ZB0*?:" . spacedTrigger, PasteTemplate.Bind(item.text, spacedTrigger))
+    ; Нужен только пробел после сокращения: "ку ", "откинут ".
+    ; Без ? замена не срабатывает внутри обычных слов.
+    ; * — сразу после пробела, Z — сброс распознавателя после вставки.
+    triggerWithSpace := item.trigger . " "
+    Hotstring(":ZB0*:" . triggerWithSpace, PasteTemplate.Bind(item.text, triggerWithSpace))
 
     enTrigger := MakeEnTrigger(item.trigger)
     if (enTrigger != item.trigger) {
-        spacedEnTrigger := " " . enTrigger . " "
-        Hotstring(":ZB0*?:" . spacedEnTrigger, PasteTemplate.Bind(item.text, spacedEnTrigger))
+        enTriggerWithSpace := enTrigger . " "
+        Hotstring(":ZB0*:" . enTriggerWithSpace, PasteTemplate.Bind(item.text, enTriggerWithSpace))
     }
 }
 HotIf
@@ -259,7 +260,7 @@ overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
 overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v" . helperVersion)
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
 overlay.Add("Text", "xm y+2 w280", "Клик в ответ: ку / re · RU/EN")
-overlay.Add("Text", "xm y+2 w280", "Ввод: пробел + сокращение + пробел")
+overlay.Add("Text", "xm y+2 w280", "Пробел нужен только после сокращения")
 
 overlay.SetFont("s8 cFFC777 bold", "Segoe UI")
 statusMode := overlay.Add("Text", "xm y+5 w280", "РЕЖИМ: —")
