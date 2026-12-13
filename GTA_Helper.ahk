@@ -5,7 +5,7 @@
 Persistent
 SendMode "Event"
 
-helperVersion := "2.12"
+helperVersion := "2.13"
 chatInputMode := false
 reportMode := false
 commandRunning := false
@@ -17,9 +17,9 @@ overlayUserHidden := false
 
 ; trigger — то, что печатаешь; text — то, что вставляется.
 ; Для каждого сокращения дополнительно создаётся вариант для EN-раскладки:
-; например, русские физические клавиши прив в EN дают ghbd.
+; например, русские физические клавиши ку в EN дают re.
 items := [
-    {trigger: "прив", text: "Здравствуйте, сейчас займусь вашим обращением."},
+    {trigger: "ку", text: "Здравствуйте, сейчас займусь вашим обращением."},
     {trigger: "неотв", text: "Не увидел от вас ответа, закрываю обращение."},
     {trigger: "все", text: "Могу ли ещё чем то помочь?"},
     {trigger: "суть", text: "Изложите пожалуйста суть проблемы."},
@@ -32,7 +32,7 @@ items := [
 ]
 
 ; Перевод сокращения по физическим клавишам ЙЦУКЕН -> QWERTY.
-; Поэтому прив и ghbd вызывают один и тот же ответ.
+; Поэтому ку и re вызывают один и тот же ответ.
 MakeEnTrigger(trigger) {
     aliases := Map(
         "й", "q", "ц", "w", "у", "e", "к", "r", "е", "t", "н", "y", "г", "u",
@@ -107,13 +107,16 @@ IsReportInputActive(*) {
 
 HotIf IsReportInputActive
 for item in items {
-    ; * — срабатывает сразу, Z — сбрасывает распознаватель после вставки.
-    ; Без ? сокращения не перехватываются внутри обычных слов.
-    Hotstring(":ZB0*:" . item.trigger, PasteTemplate.Bind(item.text, item.trigger))
+    ; Срабатывает только на сокращение, окружённое пробелами: " ку ", " откинут ".
+    ; * — сразу после последнего пробела, Z — сброс распознавателя после вставки.
+    spacedTrigger := " " . item.trigger . " "
+    Hotstring(":ZB0*?:" . spacedTrigger, PasteTemplate.Bind(item.text, spacedTrigger))
 
     enTrigger := MakeEnTrigger(item.trigger)
-    if (enTrigger != item.trigger)
-        Hotstring(":ZB0*:" . enTrigger, PasteTemplate.Bind(item.text, enTrigger))
+    if (enTrigger != item.trigger) {
+        spacedEnTrigger := " " . enTrigger . " "
+        Hotstring(":ZB0*?:" . spacedEnTrigger, PasteTemplate.Bind(item.text, spacedEnTrigger))
+    }
 }
 HotIf
 
@@ -255,7 +258,8 @@ overlay.MarginY := 8
 overlay.SetFont("s8 c64DFCA bold", "Segoe UI")
 overlay.Add("Text", "xm ym w280", "ПОДСКАЗКИ · RUSSIA ONLINE · v" . helperVersion)
 overlay.SetFont("s7 c94A6BD norm", "Segoe UI")
-overlay.Add("Text", "xm y+2 w280", "Клик в ответ: прив / ghbd · RU/EN")
+overlay.Add("Text", "xm y+2 w280", "Клик в ответ: ку / re · RU/EN")
+overlay.Add("Text", "xm y+2 w280", "Ввод: пробел + сокращение + пробел")
 
 overlay.SetFont("s8 cFFC777 bold", "Segoe UI")
 statusMode := overlay.Add("Text", "xm y+5 w280", "РЕЖИМ: —")
