@@ -55,7 +55,7 @@ static int get_scan_region(RECT *out) {
     cw = client.right - client.left;
     ch = client.bottom - client.top;
     if (cw < 100 || ch < 100) return 0;
-    scale = cw / 1920.0;
+    scale = ch / 1080.0;
     if (scale < 0.65) scale = 0.65;
     if (scale > 2.5) scale = 2.5;
     w = (int)(g_config.scanner.width * scale);
@@ -124,13 +124,32 @@ fail:
     return 0;
 }
 
+static int crop_image(const OcrImage *src, int x, int y, int w, int h, OcrImage *dst) {
+    int row;
+    memset(dst, 0, sizeof(*dst));
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > src->width) w = src->width - x;
+    if (y + h > src->height) h = src->height - y;
+    if (w < 24 || h < 16) return 0;
+    dst->width = w;
+    dst->height = h;
+    dst->bgra = (unsigned char *)xmalloc((size_t)w * h * 4);
+    dst->gray = (unsigned char *)xmalloc((size_t)w * h);
+    for (row = 0; row < h; row++) {
+        memcpy(dst->bgra + (size_t)row * w * 4, src->bgra + ((size_t)(y + row) * src->width + x) * 4, (size_t)w * 4);
+        memcpy(dst->gray + (size_t)row * w, src->gray + (size_t)(y + row) * src->width + x, (size_t)w);
+    }
+    return 1;
+}
+
 static int prepare_ocr_image(const OcrImage *src, OcrImage *dst) {
     int scale = 1;
     int border = 14;
     int w, h, x, y;
     memset(dst, 0, sizeof(*dst));
-    if (src->height < 100) scale = 3;
-    else if (src->height < 180) scale = 2;
+    if (src->height <= 120) scale = 3;
+    else if (src->height <= 300) scale = 2;
     while (src->width * scale > 2200 || src->height * scale > 1000) {
         if (scale == 1) break;
         scale--;
@@ -263,6 +282,9 @@ static void paint_overlay(HWND hwnd) {
     scan.right -= 12;
     scan.top += 44;
     scan.bottom -= 12;
+    /* Внутри рамки не заливаем игру: пользователь должен видеть Static ID.
+       Прозрачность даёт magenta color key, здесь остаются только рамка,
+       уголки и подписи. */
     border = CreatePen(PS_SOLID, 2, RGB(70, 230, 170));
     old_pen = SelectObject(dc, border);
     old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
@@ -292,12 +314,12 @@ static void paint_overlay(HWND hwnd) {
     EnterCriticalSection(&g_scanLock);
     if (g_scanCandidate[0]) {
         wchar_t *w = utf8_to_wide(g_scanCandidate);
-        _snwprintf(id, 80, L"%s", w);
+        _snwprintf(id, 80, L"%ls", w);
         free(w);
     } else {
         wcscpy(id, L"—");
     }
-    _snwprintf(line, 320, L"%s", g_scanStatus);
+    _snwprintf(line, 320, L"%ls", g_scanStatus);
     LeaveCriticalSection(&g_scanLock);
     SelectObject(dc, g_overlayBigFont);
     SetTextColor(dc, RGB(255, 255, 255));
@@ -354,7 +376,7 @@ static void ensure_overlay(void) {
         g_overlay = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             SCAN_OVERLAY_CLASS, L"", WS_POPUP, 0, 0, 10, 10, NULL, NULL, g_hInst, NULL);
         if (g_overlay) {
-            SetLayeredWindowAttributes(g_overlay, RGB(255, 0, 255), 255, LWA_COLORKEY);
+            SetLayeredWindowAttributes(g_overlay, RGB(255, 0, 255), 218, LWA_COLORKEY | LWA_ALPHA);
             /* Exclude our guide from the capture on Windows 10 2004+. */
             SetWindowDisplayAffinity(g_overlay, 0x00000011 /* WDA_EXCLUDEFROMCAPTURE */);
         }
@@ -542,9 +564,31 @@ static DWORD WINAPI scan_worker(LPVOID param) {
             set_status(L"Не удалось получить изображение экрана");
             break;
         }
-        prepare_ocr_image(&capture, &prepared);
-        ok = recognize_prepared(&prepared, &capture, id, &conf, text, 256);
-        ocr_image_free(&prepared);
+        /* Сначала читаем центр рамки: там находится цель под прицелом.
+           Это не даёт выбрать чужой #ID выше или сбоку. Если в центре
+           Static ID нет, повторяем распознавание по всей рамке. */
+        {
+            OcrImage focus;
+            OcrImage focus_prepared;
+            int fw = capture.width * 2 / 3;
+            int fh = capture.height * 5 / 6;
+            int fx = (capture.width - fw) / 2;
+            int fy = (capture.height - fh) / 2;
+            if (crop_image(&capture, fx, fy, fw, fh, &focus)) {
+                if (prepare_ocr_image(&focus, &focus_prepared)) {
+                    ok = recognize_prepared(&focus_prepared, &focus, id, &conf, text, 256);
+                    ocr_image_free(&focus_prepared);
+                }
+                ocr_image_free(&focus);
+            }
+        }
+        if (!ok) {
+            memset(&prepared, 0, sizeof(prepared));
+            if (prepare_ocr_image(&capture, &prepared)) {
+                ok = recognize_prepared(&prepared, &capture, id, &conf, text, 256);
+                ocr_image_free(&prepared);
+            }
+        }
         ocr_image_free(&capture);
         if (ok && *id) {
             if (strcmp(previous, id) == 0) same_count++;
@@ -569,7 +613,7 @@ static DWORD WINAPI scan_worker(LPVOID param) {
             {
                 wchar_t status[160];
                 wchar_t *w = utf8_to_wide(id);
-                _snwprintf(status, 160, L"Найден Static ID: %s · %d%%", w, conf > 99 ? 99 : conf);
+                _snwprintf(status, 160, L"Найден Static ID: %ls · %d%%", w, conf > 99 ? 99 : conf);
                 free(w);
                 set_status(status);
             }
@@ -656,6 +700,10 @@ void scanner_scan_once(void) {
         post_update();
         return;
     }
+    if (g_hwnd && IsWindowVisible(g_hwnd)) {
+        ui_hide();
+        Sleep(250);
+    }
     g_scanCompletion = 0;
     g_scanCompletionOk = 0;
     g_scanCandidate[0] = 0;
@@ -690,9 +738,10 @@ void scanner_show_preview(void) {
         return;
     }
     if (g_hwnd) KillTimer(g_hwnd, 2);
+    if (g_hwnd && IsWindowVisible(g_hwnd)) ui_hide();
     set_status(L"Так будет выглядеть область захвата");
     show_overlay(1);
-    SetTimer(g_hwnd, 2, 1800, NULL);
+    SetTimer(g_hwnd, 2, 2400, NULL);
 }
 
 void scanner_init(void) {

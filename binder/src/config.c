@@ -126,9 +126,13 @@ static void add_triggers(Bind *b, const char **triggers, int count) {
     }
 }
 
-static void add_quick(const char *name, const char *value, const char **triggers, int count) {
-    Bind *b = new_bind("Быстрые ответы", name, ACTION_TEXT, value);
+static void add_quick_to(const char *category, const char *name, const char *value, const char **triggers, int count) {
+    Bind *b = new_bind(category, name, ACTION_TEXT, value);
     if (b) add_triggers(b, triggers, count);
+}
+
+static void add_quick(const char *name, const char *value, const char **triggers, int count) {
+    add_quick_to("Быстрые ответы", name, value, triggers, count);
 }
 
 static void add_command(const char *name, const char *hotkey, const char *command) {
@@ -152,8 +156,8 @@ static void add_admin_static(const char *name, const char *trigger, const char *
 static void scanner_defaults(void) {
     free(g_config.scanner.hotkey);
     g_config.scanner.hotkey = xstrdup("Ctrl+Alt+S");
-    g_config.scanner.width = 640;
-    g_config.scanner.height = 180;
+    g_config.scanner.width = 720;
+    g_config.scanner.height = 240;
     g_config.scanner.offset_x = 0;
     g_config.scanner.offset_y = 0;
     g_config.scanner.auto_copy = 1;
@@ -177,8 +181,10 @@ void config_defaults(void) {
     g_config.toggle_hotkey = xstrdup("Alt+E");
     g_config.restore_clipboard = 1;
     scanner_defaults();
-    g_config.config_version = 2;
+    g_config.config_version = 4;
     add_category_raw("Быстрые ответы");
+    add_category_raw("Персонаж");
+    add_category_raw("Задания");
     add_category_raw("Игровые команды");
     add_category_raw("Админ · Static ID");
     add_category_raw("Свои бинды");
@@ -193,6 +199,9 @@ void config_defaults(void) {
     add_quick("Несогласие", "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете.", t_nesog, 4);
     add_quick("Откат", "Администрация не предоставляет откаты от своего лица игрокам.", t_admot, 4);
     add_quick("Полная ситуация", "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете.", t_polsit, 4);
+
+    add_quick_to("Персонаж", "Проверка", "Сейчас проверю информацию по вашему персонажу, ожидайте.", NULL, 0);
+    add_quick_to("Задания", "Проверка", "Сейчас проверю ваше задание, ожидайте.", NULL, 0);
 
     add_command("Админ крыша", "Numpad1", "/ctp 2578 -2025 113");
     add_command("SPECOFF", "Numpad7", "/specoff");
@@ -312,8 +321,8 @@ int config_load(void) {
             char *s = json_string(scan, "hotkey", "Ctrl+Alt+S");
             free(g_config.scanner.hotkey);
             g_config.scanner.hotkey = s;
-            g_config.scanner.width = json_int(scan, "width", 640);
-            g_config.scanner.height = json_int(scan, "height", 180);
+            g_config.scanner.width = json_int(scan, "width", 720);
+            g_config.scanner.height = json_int(scan, "height", 240);
             g_config.scanner.offset_x = json_int(scan, "offsetX", 0);
             g_config.scanner.offset_y = json_int(scan, "offsetY", 0);
             g_config.scanner.auto_copy = json_int(scan, "autoCopy", 1);
@@ -374,6 +383,39 @@ int config_load(void) {
         add_admin_static("DM · 180 минут", "!dm180 ", "!вь180 ", "/ajail {static} 180 DM", 0);
         add_admin_static("Вставить Static ID", "!id ", "!шв ", "{static}", 0);
         g_config.config_version = 2;
+    }
+    if (g_config.config_version < 3) {
+        int has_character = 0, has_task = 0;
+        for (i = 0; i < g_config.category_count; i++) {
+            wchar_t *w = utf8_to_wide(g_config.categories[i]);
+            if (wcscmp(w, L"Персонаж") == 0) has_character = 1;
+            if (wcscmp(w, L"Задание") == 0 || wcscmp(w, L"Задания") == 0) has_task = 1;
+            free(w);
+        }
+        if (!has_character) {
+            add_category_raw("Персонаж");
+            add_quick_to("Персонаж", "Проверка", "Сейчас проверю информацию по вашему персонажу, ожидайте.", NULL, 0);
+        }
+        if (!has_task) {
+            add_category_raw("Задания");
+            add_quick_to("Задания", "Проверка", "Сейчас проверю ваше задание, ожидайте.", NULL, 0);
+        }
+        g_config.config_version = 3;
+        config_save();
+    }
+    if (g_config.config_version < 4) {
+        int old_center = g_config.scanner.width == 640 && g_config.scanner.height == 180
+            && g_config.scanner.offset_x == 0 && g_config.scanner.offset_y == 0;
+        int old_above = g_config.scanner.width == 560 && g_config.scanner.height == 270
+            && g_config.scanner.offset_x == 0 && g_config.scanner.offset_y == -135;
+        if (old_center || old_above) {
+            g_config.scanner.width = 720;
+            g_config.scanner.height = 240;
+            g_config.scanner.offset_x = 0;
+            g_config.scanner.offset_y = 0;
+        }
+        g_config.config_version = 4;
+        config_save();
     }
     cJSON_Delete(root);
     return 1;
@@ -447,9 +489,9 @@ int config_save(void) {
 void config_path(wchar_t *out, size_t cap) {
     wchar_t appdata[MAX_PATH];
     if (SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, appdata))) {
-        _snwprintf(out, cap, L"%s\\RussiaOnlineBinder", appdata);
+        _snwprintf(out, cap, L"%ls\\RussiaOnlineBinder", appdata);
         CreateDirectoryW(out, NULL);
-        _snwprintf(out, cap, L"%s\\RussiaOnlineBinder\\config.json", appdata);
+        _snwprintf(out, cap, L"%ls\\RussiaOnlineBinder\\config.json", appdata);
     } else {
         _snwprintf(out, cap, L"binder_config.json");
     }

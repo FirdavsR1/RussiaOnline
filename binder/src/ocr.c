@@ -94,6 +94,12 @@ int ocr_extract_static_id(const wchar_t *text, const char *hint, char *out, int 
         int context_start;
         int context_end;
         int j;
+        int line_no = 0;
+        int line_bonus;
+        int line_start, line_end;
+        wchar_t line_text[160];
+        int line_len;
+        int service_number = 0;
         wchar_t before = 0, after = 0;
         int adjacent_letters = 0;
 
@@ -123,14 +129,34 @@ int ocr_extract_static_id(const wchar_t *text, const char *hint, char *out, int 
         if (context_start < 0) context_start = 0;
         context_end = end + 12;
         if (context_end > len) context_end = len;
+        for (j = 0; j < start; j++) if (text[j] == L'\n') line_no++;
+        line_bonus = 10 - line_no * 3;
+        if (line_bonus < -8) line_bonus = -8;
+        line_start = start;
+        while (line_start > 0 && text[line_start - 1] != L'\n' && text[line_start - 1] != L'\r') line_start--;
+        line_end = end;
+        while (line_end < len && text[line_end] != L'\n' && text[line_end] != L'\r') line_end++;
+        line_len = line_end - line_start;
+        if (line_len > 159) line_len = 159;
+        if (line_len > 0) wmemcpy(line_text, text + line_start, (size_t)line_len);
+        line_text[line_len > 0 ? line_len : 0] = 0;
+        if (contains_wide_ci(line_text, L"hp") || contains_wide_ci(line_text, L"arm")
+            || contains_wide_ci(line_text, L"frac") || contains_wide_ci(line_text, L"fam")
+            || contains_wide_ci(line_text, L"vc:") || contains_wide_ci(line_text, L"xp")
+            || contains_wide_ci(line_text, L"уров")) {
+            service_number = 1;
+        }
         {
             wchar_t context[128];
             int cn = context_end - context_start;
             if (cn > 120) cn = 120;
             wmemcpy(context, text + context_start, (size_t)cn);
             context[cn] = 0;
-            score = 46 + digit_count * 4;
+            score = 46 + digit_count * 4 + line_bonus;
             if (digit_count > 8) score -= (digit_count - 8) * 8;
+            if (digit_count <= 2) score -= 42;
+            if (service_number) score -= 62;
+            if (before == L'#') score += 16;
             if (adjacent_letters) score -= 24;
             if (contains_wide_ci(context, L"static") || contains_wide_ci(context, L"статик")
                 || contains_wide_ci(context, L"стат") || contains_wide_ci(context, L" id")
@@ -151,7 +177,7 @@ int ocr_extract_static_id(const wchar_t *text, const char *hint, char *out, int 
         }
     }
     free(hint_w);
-    if (best_len <= 0 || best_score < 50) return 0;
+    if (best_len < 3 || best_score < 50) return 0;
     best_conf = best_score;
     if (best_conf > 98) best_conf = 98;
     if (best_conf < 35) best_conf = 35;
@@ -519,7 +545,7 @@ static int try_mask_candidate(const unsigned char *mask, int w, int h, char *out
             if (comps[j].y < min_y) min_y = comps[j].y;
             if (comps[j].y + comps[j].h > max_y) max_y = comps[j].y + comps[j].h;
         }
-        if (digits > 0) {
+        if (digits >= 3) {
             int avg = score_sum / digits;
             int avg_h = gap_sum / digits;
             int center_penalty = abs((comps[i].x + comps[i].w / 2) - w / 2) * 8 / (w > 0 ? w : 1);
@@ -535,7 +561,7 @@ static int try_mask_candidate(const unsigned char *mask, int w, int h, char *out
         }
     }
     free(comps);
-    if (!best_text[0] || best_conf < 56) return 0;
+    if (strlen(best_text) < 3 || best_conf < 56) return 0;
     strncpy(out, best_text, (size_t)out_cap - 1);
     out[out_cap - 1] = 0;
     if (best_conf > 96) best_conf = 96;

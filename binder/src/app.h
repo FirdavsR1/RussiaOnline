@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "3.0.0"
+#define APP_VERSION "3.1.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -197,6 +197,7 @@ void input_register_hotkeys(void);
 void input_unregister_hotkeys(void);
 void input_capture_hotkey(int target);
 void input_execute_bind(int index);
+void input_execute_report_bind(int index);
 void input_execute_from_message(WPARAM wParam, LPARAM lParam);
 void input_admin_trigger_timer(void);
 int input_is_game_active(void);
@@ -221,6 +222,12 @@ int scanner_consume_completion(void);
 int scanner_last_result_ok(void);
 void scanner_show_preview(void);
 void scanner_hide_overlay(void);
+
+/* report overlay */
+void report_overlay_init(void);
+void report_overlay_shutdown(void);
+void report_overlay_sync(int enabled);
+void report_overlay_hide(void);
 
 /* ui */
 int ui_init(int nCmdShow);

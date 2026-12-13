@@ -88,7 +88,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     }
     {
         wchar_t tip[256];
-        _snwprintf(tip, 256, L"Запущен. %S — открыть/скрыть окно. Значок доступен в трее.", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
+        wchar_t *hotkey = utf8_to_wide(g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
+        _snwprintf(tip, 256, L"Запущен. %ls — открыть/скрыть окно. Значок доступен в трее.", hotkey);
+        free(hotkey);
         ui_tray_balloon(L"Russia Online Binder v" APP_VERSION, tip);
     }
 

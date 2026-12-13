@@ -674,6 +674,14 @@ static int parse_hotkey(const char *text, UINT *modifiers, UINT *vk) {
     return 1;
 }
 
+static void input_message_utf8(wchar_t *out, size_t cap, const wchar_t *fmt, const char *arg1, const char *arg2) {
+    wchar_t *a = utf8_to_wide(arg1 ? arg1 : "");
+    wchar_t *b = utf8_to_wide(arg2 ? arg2 : "");
+    _snwprintf(out, cap, fmt, a, b);
+    free(a);
+    free(b);
+}
+
 int input_validate_hotkey(const char *text) {
     UINT mods = 0, vk = 0;
     return parse_hotkey(text, &mods, &vk);
@@ -709,7 +717,7 @@ void input_register_hotkeys(void) {
     }
     if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) {
         if (!RegisterHotKey(g_hwnd, HOTKEY_SCAN_ID, mods | MOD_NOREPEAT, vk)) {
-            if (!failed) _snwprintf(warning, 256, L"Клавиша сканера %S занята другой программой", g_config.scanner.hotkey);
+            if (!failed) input_message_utf8(warning, 256, L"Клавиша сканера %ls занята другой программой", g_config.scanner.hotkey, NULL);
             failed = 1;
         }
     }
@@ -720,7 +728,7 @@ void input_register_hotkeys(void) {
             if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) continue; /* handled by the low-level hook */
             if (!RegisterHotKey(g_hwnd, HOTKEY_BIND_BASE + i, mods | MOD_NOREPEAT, vk)) {
                 if (!failed) {
-                    _snwprintf(warning, 256, L"Клавиша %S («%S») занята или конфликтует", b->hotkey, b->name ? b->name : "бинд");
+                    input_message_utf8(warning, 256, L"Клавиша %ls («%ls») занята или конфликтует", b->hotkey, b->name ? b->name : "бинд");
                 }
                 failed = 1;
             }
@@ -1074,6 +1082,10 @@ static DWORD WINAPI exec_worker(LPVOID param) {
     if (b->type == ACTION_KEYS) {
         send_key_combo(b->value ? b->value : "");
     } else {
+        /* Кнопка overlay создаётся с WS_EX_NOACTIVATE: не переключаем
+           foreground и не кликаем по игре, чтобы CEF не потерял поле
+           активного обращения. Для обычных биндов это тоже безопасно:
+           горячая клавиша уже пришла из активного окна GTA. */
         if (restore_clipboard) clipboard_backup_save(&backup);
         if (clipboard_set_text(value)) {
             Sleep(35);
@@ -1128,6 +1140,40 @@ void input_execute_bind(int index) {
     work->bind.trigger_count = src->trigger_count;
     work->erase_chars = 0;
     work->from_trigger = 0;
+    work->restore_clipboard = g_config.restore_clipboard;
+    thread = CreateThread(NULL, 0, exec_worker, work, 0, NULL);
+    if (thread) CloseHandle(thread);
+    else free(work);
+}
+
+void input_execute_report_bind(int index) {
+    Bind *src = config_bind_at(index);
+    ExecWorker *work;
+    HANDLE thread;
+    HWND game;
+    int i;
+    if (!src || src->type != ACTION_TEXT) return;
+    game = input_game_window();
+    if (!game) return;
+    work = (ExecWorker *)xmalloc(sizeof(ExecWorker));
+    memset(work, 0, sizeof(ExecWorker));
+    work->bind = *src;
+    work->bind.name = xstrdup(src->name);
+    work->bind.category = xstrdup(src->category);
+    work->bind.hotkey = xstrdup(src->hotkey);
+    work->bind.value = xstrdup(src->value);
+    work->bind.triggers = NULL;
+    for (i = 0; i < src->trigger_count; i++) {
+        work->bind.triggers = (char **)xrealloc(work->bind.triggers, sizeof(char *) * (size_t)(i + 1));
+        work->bind.triggers[i] = xstrdup(src->triggers[i]);
+    }
+    work->bind.trigger_count = src->trigger_count;
+    work->bind.open_chat = 0;
+    work->bind.send_enter = 0;
+    work->bind.trigger_enter = 0;
+    work->erase_chars = 0;
+    work->from_trigger = 0;
+    work->force_enter = 0;
     work->restore_clipboard = g_config.restore_clipboard;
     thread = CreateThread(NULL, 0, exec_worker, work, 0, NULL);
     if (thread) CloseHandle(thread);

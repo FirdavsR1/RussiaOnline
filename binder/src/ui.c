@@ -459,18 +459,29 @@ static int contexts_overlap(int a, int b) {
     return a == b;
 }
 
+static void validation_message(wchar_t *message, size_t cap, const wchar_t *fmt,
+    const char *arg1, const char *arg2, const char *arg3) {
+    wchar_t *a = utf8_to_wide(arg1 ? arg1 : "");
+    wchar_t *b = utf8_to_wide(arg2 ? arg2 : "");
+    wchar_t *c = utf8_to_wide(arg3 ? arg3 : "");
+    _snwprintf(message, cap, fmt, a, b, c);
+    free(a);
+    free(b);
+    free(c);
+}
+
 static int validation_check(wchar_t *message, size_t cap) {
     int i, j, k;
     if (g_config.toggle_hotkey && *g_config.toggle_hotkey && !input_validate_hotkey(g_config.toggle_hotkey)) {
-        _snwprintf(message, cap, L"Не распознана клавиша открытия: %S", g_config.toggle_hotkey);
+        validation_message(message, cap, L"Не распознана клавиша открытия: %ls", g_config.toggle_hotkey, NULL, NULL);
         return 0;
     }
     if (!g_config.scanner.hotkey || !*g_config.scanner.hotkey || !input_validate_hotkey(g_config.scanner.hotkey)) {
-        _snwprintf(message, cap, L"Не распознана клавиша сканера: %S", g_config.scanner.hotkey ? g_config.scanner.hotkey : "");
+        validation_message(message, cap, L"Не распознана клавиша сканера: %ls", g_config.scanner.hotkey ? g_config.scanner.hotkey : "", NULL, NULL);
         return 0;
     }
     if (g_config.toggle_hotkey && _stricmp(g_config.scanner.hotkey, g_config.toggle_hotkey) == 0) {
-        _snwprintf(message, cap, L"Клавиша сканера %S совпадает с клавишей открытия", g_config.scanner.hotkey);
+        validation_message(message, cap, L"Клавиша сканера %ls совпадает с клавишей открытия", g_config.scanner.hotkey, NULL, NULL);
         return 0;
     }
     if (g_config.scanner.width < 120 || g_config.scanner.height < 60) {
@@ -480,30 +491,30 @@ static int validation_check(wchar_t *message, size_t cap) {
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
         if (b->enabled && b->hotkey && *b->hotkey && g_config.toggle_hotkey && _stricmp(b->hotkey, g_config.toggle_hotkey) == 0) {
-            _snwprintf(message, cap, L"Клавиша %S уже используется для открытия биндера", b->hotkey);
+            validation_message(message, cap, L"Клавиша %ls уже используется для открытия биндера", b->hotkey, NULL, NULL);
             return 0;
         }
         if (b->enabled && b->hotkey && *b->hotkey && g_config.scanner.hotkey && _stricmp(b->hotkey, g_config.scanner.hotkey) == 0) {
-            _snwprintf(message, cap, L"Клавиша %S уже используется сканером Static ID", b->hotkey);
+            validation_message(message, cap, L"Клавиша %ls уже используется сканером Static ID", b->hotkey, NULL, NULL);
             return 0;
         }
     }
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
         if (b->hotkey && *b->hotkey && !input_validate_hotkey(b->hotkey)) {
-            _snwprintf(message, cap, L"«%S»: не распознана клавиша %S", b->name ? b->name : "Бинд", b->hotkey);
+            validation_message(message, cap, L"«%ls»: не распознана клавиша %ls", b->name ? b->name : "Бинд", b->hotkey, NULL);
             return 0;
         }
         if (b->enabled && b->type != ACTION_KEYS && (!b->value || !*b->value)) {
-            _snwprintf(message, cap, L"«%S»: пустой текст или команда", b->name ? b->name : "Бинд");
+            validation_message(message, cap, L"«%ls»: пустой текст или команда", b->name ? b->name : "Бинд", NULL, NULL);
             return 0;
         }
         if (b->enabled && b->type == ACTION_KEYS && (!b->value || !*b->value || !input_validate_hotkey(b->value))) {
-            _snwprintf(message, cap, L"«%S»: укажите комбинацию клавиш, например Ctrl+Shift+F1", b->name ? b->name : "Бинд");
+            validation_message(message, cap, L"«%ls»: укажите комбинацию клавиш, например Ctrl+Shift+F1", b->name ? b->name : "Бинд", NULL, NULL);
             return 0;
         }
         if (b->enabled && b->type == ACTION_ADMIN_STATIC && !has_static_token(b->value)) {
-            _snwprintf(message, cap, L"«%S»: в админ-шаблоне нужен плейсхолдер {static}", b->name ? b->name : "Бинд");
+            validation_message(message, cap, L"«%ls»: в админ-шаблоне нужен плейсхолдер {static}", b->name ? b->name : "Бинд", NULL, NULL);
             return 0;
         }
         if (b->enabled && (b->type == ACTION_TEXT || b->type == ACTION_ADMIN_STATIC)) {
@@ -511,9 +522,8 @@ static int validation_check(wchar_t *message, size_t cap) {
             for (t = 0; t < b->trigger_count; t++) {
                 size_t len = strlen(b->triggers[t]);
                 if (len == 0 || (b->triggers[t][len - 1] != ' ' && b->triggers[t][len - 1] != '\t')) {
-                    wchar_t *w = utf8_to_wide(b->triggers[t]);
-                    _snwprintf(message, cap, L"«%S»: сокращение «%s» не заканчивается пробелом", b->name, w);
-                    free(w);
+                    validation_message(message, cap, L"«%ls»: сокращение «%ls» не заканчивается пробелом",
+                        b->name ? b->name : "Бинд", b->triggers[t], NULL);
                     return 0;
                 }
             }
@@ -521,7 +531,7 @@ static int validation_check(wchar_t *message, size_t cap) {
         for (j = i + 1; j < g_config.bind_count; j++) {
             Bind *o = &g_config.binds[j];
             if (b->enabled && o->enabled && b->hotkey && o->hotkey && *b->hotkey && *o->hotkey && _stricmp(b->hotkey, o->hotkey) == 0) {
-                _snwprintf(message, cap, L"Конфликт клавиши %S: «%S» и «%S»", b->hotkey, b->name, o->name);
+                validation_message(message, cap, L"Конфликт клавиши %ls: «%ls» и «%ls»", b->hotkey, b->name, o->name);
                 return 0;
             }
             if (b->enabled && o->enabled
@@ -532,10 +542,8 @@ static int validation_check(wchar_t *message, size_t cap) {
                     int m;
                     for (m = 0; m < o->trigger_count; m++) {
                         if (utf8_ieq(b->triggers[k], o->triggers[m])) {
-                            wchar_t *w = utf8_to_wide(b->triggers[k]);
-                            _snwprintf(message, cap, L"Конфликт сокращения «%s»: «%S» и «%S»", w,
-                                b->name ? b->name : "Бинд", o->name ? o->name : "Бинд");
-                            free(w);
+                            validation_message(message, cap, L"Конфликт сокращения «%ls»: «%ls» и «%ls»",
+                                b->triggers[k], b->name ? b->name : "Бинд", o->name ? o->name : "Бинд");
                             return 0;
                         }
                     }
@@ -741,7 +749,7 @@ static void refresh_scan_history(void) {
     for (i = 0; i < g_config.scanner.history_count; i++) {
         wchar_t *w = utf8_to_wide(g_config.scanner.history[i]);
         wchar_t line[160];
-        _snwprintf(line, 160, L"%s%s", i == 0 ? L"●  " : L"    ", w);
+        _snwprintf(line, 160, L"%ls%ls", i == 0 ? L"●  " : L"    ", w);
         SendMessageW(g_scanHistory, LB_ADDSTRING, 0, (LPARAM)line);
         free(w);
     }
@@ -754,7 +762,7 @@ void ui_scan_updated(void) {
     int completed = scanner_consume_completion();
     if (scanner_get_last_id(id, sizeof(id), &conf) && *id) {
         wchar_t *w = utf8_to_wide(id);
-        _snwprintf(value, 128, L"%s", w);
+        _snwprintf(value, 128, L"%ls", w);
         free(w);
     } else {
         wcscpy(value, L"—");
@@ -774,9 +782,9 @@ void ui_scan_updated(void) {
             {
                 wchar_t message[192];
                 if (copied) {
-                    _snwprintf(message, 192, L"Static ID %s захвачен. В чате введите !dm.", value);
+                    _snwprintf(message, 192, L"Static ID %ls захвачен. В чате введите !dm.", value);
                 } else {
-                    _snwprintf(message, 192, L"Static ID %s захвачен, но буфер занят. Скопируйте ID из окна биндера.", value);
+                    _snwprintf(message, 192, L"Static ID %ls захвачен, но буфер занят. Скопируйте ID из окна биндера.", value);
                 }
                 ui_tray_balloon(L"Static ID захвачен", message);
             }
@@ -1036,7 +1044,11 @@ static void show_tray_menu(void) {
     AppendMenuW(menu, MF_STRING, 0, L"Russia Online Binder v" APP_VERSION);
     EnableMenuItem(menu, 0, MF_BYCOMMAND | MF_GRAYED);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    _snwprintf(openLabel, 160, L"Открыть / скрыть\t%S", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
+    {
+        wchar_t *hotkey = utf8_to_wide(g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
+        _snwprintf(openLabel, 160, L"Открыть / скрыть\t%ls", hotkey);
+        free(hotkey);
+    }
     AppendMenuW(menu, MF_STRING, 1, openLabel);
     AppendMenuW(menu, MF_STRING, 4, L"Копировать последний Static ID");
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -1084,7 +1096,7 @@ static void show_game_shade(HWND game) {
         g_shade = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
             L"RussiaOnlineBinderShade", L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, g_hInst, NULL);
         if (!g_shade) return;
-        SetLayeredWindowAttributes(g_shade, 0, 105, LWA_ALPHA);
+        SetLayeredWindowAttributes(g_shade, 0, 35, LWA_ALPHA);
     }
     if (!GetWindowRect(game, &rc)) return;
     SetWindowPos(g_shade, HWND_TOPMOST, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top,
@@ -1093,6 +1105,7 @@ static void show_game_shade(HWND game) {
 
 void ui_show(void) {
     HWND game = input_game_window();
+    report_overlay_hide();
     int game_present = game && IsWindow(game);
     HMONITOR monitor = game_present ? MonitorFromWindow(game, MONITOR_DEFAULTTONEAREST) : MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi;
@@ -1116,6 +1129,7 @@ void ui_show(void) {
     if (y < mi.rcWork.top) y = mi.rcWork.top;
     g_overGame = game_present;
     if (game_present) show_game_shade(game);
+    SetLayeredWindowAttributes(g_hwnd, 0, game_present ? 220 : 255, LWA_ALPHA);
     SetWindowPos(g_hwnd, game_present ? HWND_TOPMOST : HWND_NOTOPMOST, x, y, w, h, SWP_SHOWWINDOW);
     ShowWindow(g_hwnd, SW_SHOW);
     SetForegroundWindow(g_hwnd);
@@ -1368,7 +1382,8 @@ static void create_modern_ui(HWND hwnd) {
     make_button(hwnd, L"Проверить", IDC_TEST, 684, 660, 132, 28);
     make_button(hwnd, L"Сохранить и проверить", IDC_SAVE, 828, 660, 260, 28);
     g_status = make_label(hwnd, L"Настройки сохраняются автоматически в config.json.", 212, 620, 444, 32, g_fontSmall);
-    make_label(hwnd, L"{static} — Static ID · {clipboard} — буфер · {time} / {date} — время и дата", 212, 660, 444, 34, g_fontSmall);
+    make_label(hwnd, L"После 4: «Персонаж» и «Задания» — кнопки у своих разделов, остальные ответы — у раздела «Обращение».", 212, 654, 444, 28, g_fontSmall);
+    make_label(hwnd, L"{static} — Static ID · {clipboard} — буфер · {time} / {date} — время и дата", 212, 686, 444, 26, g_fontSmall);
 
     SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Текст / сообщение");
     SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Игровая команда");
@@ -1414,7 +1429,7 @@ static void create_modern_ui(HWND hwnd) {
     make_button(hwnd, L"Сохранить", IDC_SAVE_SCAN, 228, 534, 154, 28);
     make_button(hwnd, L"Показать область", IDC_SCAN_PREVIEW, 392, 534, 150, 28);
     make_button(hwnd, L"Сканировать", IDC_SCAN_TEST, 552, 534, 170, 28);
-    make_label(hwnd, L"Уменьши область, если в кадр попадают лишние цифры.", 228, 568, 490, 18, g_fontSmall);
+    make_label(hwnd, L"Центральная рамка не закрывает игру. Настрой размер и смещение под свой интерфейс.", 228, 568, 490, 18, g_fontSmall);
 
     make_caption(hwnd, L"ИСТОРИЯ · ДВОЙНОЙ КЛИК — ВЫБРАТЬ", 766, 370, 322, 18);
     g_scanHistory = page_control(CreateWindowExW(0, L"LISTBOX", L"", WS_CHILD | WS_VISIBLE | WS_VSCROLL | LBS_NOTIFY | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT,
@@ -1467,7 +1482,9 @@ static void create_modern_ui(HWND hwnd) {
     load_settings_controls();
     {
         wchar_t initialStatus[192];
-        _snwprintf(initialStatus, 192, L"%S — открыть/скрыть. Настройки сохраняются в config.json.", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
+        wchar_t *hotkey = utf8_to_wide(g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
+        _snwprintf(initialStatus, 192, L"%ls — открыть/скрыть. Настройки сохраняются в config.json.", hotkey);
+        free(hotkey);
         SetWindowTextW(g_status, initialStatus);
     }
     set_text_utf8(g_scanTemplate, "/ajail {static} 120 DM");
@@ -1476,6 +1493,7 @@ static void create_modern_ui(HWND hwnd) {
     ListView_SetTextBkColor(g_binds, COLOR_EDIT);
     ListView_SetTextColor(g_binds, COLOR_TEXT);
     add_tray();
+    report_overlay_init();
     ui_refresh_categories();
     ui_scan_updated();
     switch_page(0);
@@ -1511,7 +1529,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 if (g_gameStatus) {
                     const wchar_t *shown = (game_present && IsWindowVisible(hwnd)) ? L"ИГРА · ПАНЕЛЬ" : mode;
                     wchar_t status[128];
-                    _snwprintf(status, 128, L"● %s", shown);
+                    _snwprintf(status, 128, L"● %ls", shown);
                     SetWindowTextW(g_gameStatus, status);
                 }
                 if (!g_trayAdded) {
@@ -1522,7 +1540,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     }
                 } else {
                     g_trayRetryTick = 0;
-                    _snwprintf(g_tray.szTip, 128, L"Russia Online Binder v" APP_VERSION L" · %s", mode);
+                    _snwprintf(g_tray.szTip, 128, L"Russia Online Binder v" APP_VERSION L" · %ls", mode);
                     g_tray.uFlags = NIF_TIP | NIF_SHOWTIP;
                     Shell_NotifyIconW(NIM_MODIFY, &g_tray);
                     g_tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
@@ -1539,6 +1557,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 int is_down = input_hotkey_is_down(g_config.toggle_hotkey);
                 if (!g_captureActive && is_down && !was_down) ui_toggle_guarded();
                 was_down = is_down;
+                report_overlay_sync(g_reportMode && !g_chatMode && !g_cursorFree
+                    && !IsWindowVisible(hwnd) && input_is_game_active());
             }
             if (wParam == 3) {
                 KillTimer(hwnd, 3);
@@ -2007,6 +2027,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (g_shade && IsWindow(g_shade)) DestroyWindow(g_shade);
             g_shade = NULL;
             remove_tray();
+            report_overlay_shutdown();
             scanner_shutdown();
             input_shutdown();
             config_save();
@@ -2061,10 +2082,11 @@ int ui_init(int nCmdShow) {
     wc.hbrBackground = g_bgBrush;
     RegisterClassExW(&wc);
 
-    g_hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"RussiaOnlineBinderWindow", L"Russia Online Binder v" APP_VERSION, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, 0, 0, sx(CLIENT_W), sx(CLIENT_H), NULL, NULL, g_hInst, NULL);
+    g_hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED, L"RussiaOnlineBinderWindow", L"Russia Online Binder v" APP_VERSION, WS_POPUP | WS_MINIMIZEBOX | WS_SYSMENU, 0, 0, sx(CLIENT_W), sx(CLIENT_H), NULL, NULL, g_hInst, NULL);
     if (g_hwnd) {
         HRGN region = CreateRoundRectRgn(0, 0, sx(CLIENT_W) + 1, sx(CLIENT_H) + 1, sx(18), sx(18));
         if (region) SetWindowRgn(g_hwnd, region, TRUE);
+        SetLayeredWindowAttributes(g_hwnd, 0, 255, LWA_ALPHA);
     }
     return g_hwnd != NULL;
 }
