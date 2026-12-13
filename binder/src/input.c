@@ -1029,11 +1029,13 @@ static int click_report_field(void) {
     width = client.right - client.left;
     height = client.bottom - client.top;
     if (width < 320 || height < 200) return 0;
-    /* Поле ответа в F2 → Обращения: нижняя часть правой панели.
+    /* Поле ответа в F2 → Обращения: самая нижняя строка правой панели.
        Координаты считаются от клиентской области, поэтому одинаково
-       работают в оконном и borderless-режиме и не зависят от DPI. */
+       работают в оконном и borderless-режиме и не зависят от DPI.
+       По разметке игрового экрана 1920×1080 центр поля находится
+       примерно на 96% высоты; прежние 77% попадали в блок выше. */
     x = origin.x + width * 79 / 100;
-    y = origin.y + height * 77 / 100;
+    y = origin.y + height * 96 / 100;
     if (!SetCursorPos(x, y)) return 0;
     Sleep(45);
     memset(in, 0, sizeof(in));
