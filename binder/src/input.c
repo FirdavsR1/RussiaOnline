@@ -28,6 +28,8 @@ static int g_typedLen = 0;
 static int g_keyDown[256];
 static int g_adminPendingBind = -1;
 static int g_adminPendingErase = 0;
+static BYTE g_bindFallback[MAX_BINDS];
+static int g_scannerFallback = 0;
 
 static void cancel_admin_trigger(void) {
     g_adminPendingBind = -1;
@@ -36,6 +38,7 @@ static void cancel_admin_trigger(void) {
 }
 
 static int parse_hotkey(const char *text, UINT *modifiers, UINT *vk);
+static int format_key_name(UINT vk, char *out, size_t cap);
 
 static void post_ui_notification(const wchar_t *status, const wchar_t *title, const wchar_t *text) {
     UiNotification *note;
@@ -401,46 +404,44 @@ static void capture_key(const KBDLLHOOKSTRUCT *k) {
     if (GetAsyncKeyState(VK_SHIFT) & 0x8000) strcat(combo, "Shift+");
     if ((GetAsyncKeyState(VK_LWIN) & 0x8000) || (GetAsyncKeyState(VK_RWIN) & 0x8000)) strcat(combo, "Win+");
 
-    if (k->vkCode >= 'A' && k->vkCode <= 'Z') {
-        sprintf(key, "%c", (int)k->vkCode);
-    } else if (k->vkCode >= '0' && k->vkCode <= '9') {
-        sprintf(key, "%c", (int)k->vkCode);
-    } else if (k->vkCode >= VK_NUMPAD0 && k->vkCode <= VK_NUMPAD9) {
-        sprintf(key, "Numpad%d", (int)(k->vkCode - VK_NUMPAD0));
-    } else if (k->vkCode >= VK_F1 && k->vkCode <= VK_F24) {
-        sprintf(key, "F%d", (int)(k->vkCode - VK_F1 + 1));
-    } else {
-        switch (k->vkCode) {
-            case VK_RETURN: strcpy(key, "Enter"); break;
-            case VK_ESCAPE: strcpy(key, "Esc"); break;
-            case VK_SPACE: strcpy(key, "Space"); break;
-            case VK_TAB: strcpy(key, "Tab"); break;
-            case VK_BACK: strcpy(key, "Backspace"); break;
-            case VK_INSERT: strcpy(key, "Insert"); break;
-            case VK_DELETE: strcpy(key, "Delete"); break;
-            case VK_HOME: strcpy(key, "Home"); break;
-            case VK_END: strcpy(key, "End"); break;
-            case VK_PRIOR: strcpy(key, "PageUp"); break;
-            case VK_NEXT: strcpy(key, "PageDown"); break;
-            case VK_LEFT: strcpy(key, "Left"); break;
-            case VK_RIGHT: strcpy(key, "Right"); break;
-            case VK_UP: strcpy(key, "Up"); break;
-            case VK_DOWN: strcpy(key, "Down"); break;
-            default: {
-                wchar_t w[2] = {(wchar_t)k->vkCode, 0};
-                char *u = wide_to_utf8(w);
-                if (u && u[0]) {
-                    strncpy(key, u, sizeof(key) - 1);
-                    key[sizeof(key) - 1] = 0;
-                } else {
-                    sprintf(key, "VK%u", (unsigned)k->vkCode);
-                }
-                free(u);
+    /* При выключенном NumLock Windows присылает VK_END/VK_DOWN и т. п.
+       Скан-код позволяет сохранить именно физическую клавишу Numpad. */
+    if (!(k->flags & LLKHF_EXTENDED)) {
+        static const BYTE scans[10] = {0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49};
+        int ni;
+        for (ni = 0; ni < 10; ni++) {
+            if ((BYTE)k->scanCode == scans[ni]) {
+                sprintf(key, "Numpad%d", ni);
+                goto key_ready;
             }
         }
+        if ((BYTE)k->scanCode == 0x53) { strcpy(key, "NumpadDot"); goto key_ready; }
+        if ((BYTE)k->scanCode == 0x4E) { strcpy(key, "NumpadAdd"); goto key_ready; }
+        if ((BYTE)k->scanCode == 0x4A) { strcpy(key, "NumpadSub"); goto key_ready; }
+        if ((BYTE)k->scanCode == 0x37) { strcpy(key, "NumpadMult"); goto key_ready; }
     }
+    if ((k->flags & LLKHF_EXTENDED) && (BYTE)k->scanCode == 0x35) {
+        strcpy(key, "NumpadDiv");
+        goto key_ready;
+    }
+
+    if (!format_key_name(k->vkCode, key, sizeof(key))) {
+        PostMessageW(g_hwnd, WM_APP_HOTKEY_CAPTURED, 0, target);
+        g_captureActive = 0;
+        g_captureTarget = 0;
+        input_register_hotkeys();
+        return;
+    }
+key_ready:
     strcat(combo, key);
-    wcombo = utf8_to_wide(combo);
+    {
+        char normalized[128];
+        if (input_normalize_hotkey(combo, normalized, sizeof(normalized))) {
+            wcombo = utf8_to_wide(normalized);
+        } else {
+            wcombo = utf8_to_wide(combo);
+        }
+    }
     g_captureActive = 0;
     g_captureTarget = 0;
     input_register_hotkeys();
@@ -461,17 +462,34 @@ static int hotkey_modifiers_match(UINT mods) {
 
 /* Numpad scan codes do not depend on NumLock. RegisterHotKey cannot distinguish
    NumLock-off Numpad from navigation keys, so Numpad binds are handled here. */
-static int numpad_bind_from_key(const KBDLLHOOKSTRUCT *k) {
+static int numpad_vk_from_scan(const KBDLLHOOKSTRUCT *k) {
     static const BYTE scans[10] = {0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49};
     int i;
-    if (k->flags & LLKHF_EXTENDED) return -1;
+    if (!(k->flags & LLKHF_EXTENDED)) {
+        for (i = 0; i < 10; i++) if (scans[i] == (BYTE)k->scanCode) return VK_NUMPAD0 + i;
+        switch ((BYTE)k->scanCode) {
+            case 0x53: return VK_DECIMAL;
+            case 0x4E: return VK_ADD;
+            case 0x4A: return VK_SUBTRACT;
+            case 0x37: return VK_MULTIPLY;
+            default: break;
+        }
+    } else if ((BYTE)k->scanCode == 0x35) {
+        return VK_DIVIDE;
+    }
+    return 0;
+}
+
+static int numpad_bind_from_key(const KBDLLHOOKSTRUCT *k) {
+    int physical_vk = numpad_vk_from_scan(k);
+    int i;
+    if (!physical_vk) return -1;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
         UINT mods = 0, vk = 0;
         if (!b->enabled || !b->hotkey || !*b->hotkey) continue;
         if (!parse_hotkey(b->hotkey, &mods, &vk)) continue;
-        if (vk < VK_NUMPAD0 || vk > VK_NUMPAD9) continue;
-        if (scans[vk - VK_NUMPAD0] != (BYTE)k->scanCode) continue;
+        if ((int)vk != physical_vk) continue;
         if (!hotkey_modifiers_match(mods)) continue;
         return i;
     }
@@ -488,6 +506,42 @@ static LRESULT CALLBACK mouse_proc(int code, WPARAM wParam, LPARAM lParam) {
     return CallNextHookEx(g_mouseHook, code, wParam, lParam);
 }
 
+static int hotkey_vk_matches_key(const KBDLLHOOKSTRUCT *k, UINT vk) {
+    if ((vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) || vk == VK_DECIMAL ||
+        vk == VK_ADD || vk == VK_SUBTRACT || vk == VK_MULTIPLY || vk == VK_DIVIDE) {
+        return numpad_vk_from_scan(k) == (int)vk;
+    }
+    return k->vkCode == vk;
+}
+
+static int fallback_bind_from_key(const KBDLLHOOKSTRUCT *k) {
+    int i;
+    for (i = 0; i < g_config.bind_count && i < MAX_BINDS; i++) {
+        Bind *b = &g_config.binds[i];
+        UINT mods = 0, vk = 0;
+        if (!g_bindFallback[i] || !b->enabled || !b->hotkey || !*b->hotkey) continue;
+        if (!parse_hotkey(b->hotkey, &mods, &vk)) continue;
+        if (k->vkCode != vk || !hotkey_modifiers_match(mods)) continue;
+        return i;
+    }
+    return -1;
+}
+
+static int scanner_fallback_key(const KBDLLHOOKSTRUCT *k) {
+    UINT mods = 0, vk = 0;
+    if (!g_scannerFallback) return 0;
+    if (!parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) return 0;
+    return hotkey_vk_matches_key(k, vk) && hotkey_modifiers_match(mods);
+}
+
+static int is_cursor_free_key(const KBDLLHOOKSTRUCT *k) {
+    /* ё / ` / ~ на основной клавиатуре, а также / — в игре они освобождают
+       курсор. Numpad / имеет extended-флаг и сюда не попадает. */
+    if (k->scanCode == 0x29) return 1;
+    if (!(k->flags & LLKHF_EXTENDED) && (BYTE)k->scanCode == 0x35) return 1;
+    return k->vkCode == VK_OEM_2;
+}
+
 static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     KBDLLHOOKSTRUCT *k = (KBDLLHOOKSTRUCT *)lParam;
     int down;
@@ -500,13 +554,18 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         return 1;
     }
 
+    down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
+    if (!down) {
+        if (k->vkCode < 256) g_keyDown[k->vkCode] = 0;
+        return CallNextHookEx(g_hook, code, wParam, lParam);
+    }
+
     /* Резервное открытие: игра и некоторые оверлеи перехватывают RegisterHotKey.
        Низкоуровневый hook видит физическую клавишу даже в полноэкранной GTA. */
-    down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
-    if (down) {
+    {
         UINT toggleMods = 0, toggleVk = 0;
         if (parse_hotkey(g_config.toggle_hotkey, &toggleMods, &toggleVk)
-            && k->vkCode == toggleVk && hotkey_modifiers_match(toggleMods)) {
+            && hotkey_vk_matches_key(k, toggleVk) && hotkey_modifiers_match(toggleMods)) {
             if (key_is_down_once(k->vkCode)) PostMessageW(g_hwnd, WM_APP_TOGGLE, 0, 0);
             return 1;
         }
@@ -517,21 +576,23 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
-    if (!down) {
-        if (k->vkCode < 256) g_keyDown[k->vkCode] = 0;
-        return CallNextHookEx(g_hook, code, wParam, lParam);
+    if (scanner_fallback_key(k)) {
+        if (key_is_down_once(k->vkCode)) PostMessageW(g_hwnd, WM_HOTKEY, HOTKEY_SCAN_ID, 0);
+        return 1;
+    }
+
+    {
+        int bind = fallback_bind_from_key(k);
+        if (bind >= 0 && input_can_execute_bind(bind)) {
+            if (key_is_down_once(k->vkCode)) post_execute_message(bind, 0, 0, 0);
+            return 1;
+        }
     }
 
     {
         int numpad_bind = numpad_bind_from_key(k);
-        if (numpad_bind >= 0) {
-            if (key_is_down_once(k->vkCode)) {
-                if (input_can_execute_bind(numpad_bind)) {
-                    post_execute_message(numpad_bind, 0, 0, 0);
-                } else {
-                    ui_set_status(L"Бинд заблокирован: GTA не активно или не подходит контекст.");
-                }
-            }
+        if (numpad_bind >= 0 && input_can_execute_bind(numpad_bind)) {
+            if (key_is_down_once(k->vkCode)) post_execute_message(numpad_bind, 0, 0, 0);
             return 1;
         }
     }
@@ -541,7 +602,7 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
-    if (k->scanCode == 0x29 && !g_chatMode && !g_reportMode) { /* physical key under Esc: ё / ` / ~ */
+    if (is_cursor_free_key(k) && !g_chatMode && !g_reportMode) {
         if (key_is_down_once(k->vkCode)) {
             g_cursorFree = !g_cursorFree;
             g_reportMode = 0;
@@ -623,12 +684,32 @@ static int parse_key_name(const char *token) {
     if (ascii_ieq(token, "Down")) return VK_DOWN;
     if (ascii_ieq(token, "PrintScreen")) return VK_SNAPSHOT;
     if (ascii_ieq(token, "Pause")) return VK_PAUSE;
+    if (ascii_ieq(token, "CapsLock") || ascii_ieq(token, "Caps")) return VK_CAPITAL;
+    if (ascii_ieq(token, "NumLock")) return VK_NUMLOCK;
+    if (ascii_ieq(token, "ScrollLock")) return VK_SCROLL;
+    if (ascii_ieq(token, "Plus") || ascii_ieq(token, "AddKey")) return VK_OEM_PLUS;
+    if (ascii_ieq(token, "Minus") || ascii_ieq(token, "SubtractKey")) return VK_OEM_MINUS;
+    if (ascii_ieq(token, "Comma")) return VK_OEM_COMMA;
+    if (ascii_ieq(token, "Period") || ascii_ieq(token, "Dot")) return VK_OEM_PERIOD;
+    if (ascii_ieq(token, "Slash") || ascii_ieq(token, "Question")) return VK_OEM_2;
+    if (ascii_ieq(token, "Backslash")) return VK_OEM_5;
+    if (ascii_ieq(token, "Semicolon")) return VK_OEM_1;
+    if (ascii_ieq(token, "Quote")) return VK_OEM_7;
+    if (ascii_ieq(token, "Backtick") || ascii_ieq(token, "Tilde")) return VK_OEM_3;
+    if (ascii_ieq(token, "LeftBracket") || ascii_ieq(token, "LBracket")) return VK_OEM_4;
+    if (ascii_ieq(token, "RightBracket") || ascii_ieq(token, "RBracket")) return VK_OEM_6;
+    if (ascii_ieq(token, "OEM102")) return VK_OEM_102;
     if (_strnicmp(token, "Numpad", 6) == 0 && token[6] >= '0' && token[6] <= '9' && token[7] == 0) {
         return VK_NUMPAD0 + (token[6] - '0');
     }
     if (_strnicmp(token, "Num", 3) == 0 && token[3] >= '0' && token[3] <= '9' && token[4] == 0) {
         return VK_NUMPAD0 + (token[3] - '0');
     }
+    if (ascii_ieq(token, "NumpadMult") || ascii_ieq(token, "Multiply")) return VK_MULTIPLY;
+    if (ascii_ieq(token, "NumpadAdd") || ascii_ieq(token, "Add")) return VK_ADD;
+    if (ascii_ieq(token, "NumpadSub") || ascii_ieq(token, "Subtract")) return VK_SUBTRACT;
+    if (ascii_ieq(token, "NumpadDot") || ascii_ieq(token, "Decimal")) return VK_DECIMAL;
+    if (ascii_ieq(token, "NumpadDiv") || ascii_ieq(token, "Divide")) return VK_DIVIDE;
     if (token[0] == 'F' || token[0] == 'f') {
         if (sscanf(token + 1, "%d", &n) == 1 && n >= 1 && n <= 24) return VK_F1 + n - 1;
     }
@@ -645,6 +726,7 @@ static int parse_hotkey(const char *text, UINT *modifiers, UINT *vk) {
     char copy[128];
     char *cursor;
     int key = 0;
+    int key_seen = 0;
     UINT mods = 0;
 
     if (!text || !*text) return 0;
@@ -660,11 +742,18 @@ static int parse_hotkey(const char *text, UINT *modifiers, UINT *vk) {
             char *end = token + strlen(token);
             while (end > token && (end[-1] == ' ' || end[-1] == '\t')) *--end = 0;
         }
-        if (ascii_ieq(token, "Ctrl") || ascii_ieq(token, "Control")) mods |= MOD_CONTROL;
-        else if (ascii_ieq(token, "Alt")) mods |= MOD_ALT;
-        else if (ascii_ieq(token, "Shift")) mods |= MOD_SHIFT;
-        else if (ascii_ieq(token, "Win") || ascii_ieq(token, "Windows")) mods |= MOD_WIN;
-        else key = parse_key_name(token);
+        if (*token) {
+            if (ascii_ieq(token, "Ctrl") || ascii_ieq(token, "Control")) mods |= MOD_CONTROL;
+            else if (ascii_ieq(token, "Alt")) mods |= MOD_ALT;
+            else if (ascii_ieq(token, "Shift")) mods |= MOD_SHIFT;
+            else if (ascii_ieq(token, "Win") || ascii_ieq(token, "Windows")) mods |= MOD_WIN;
+            else {
+                int parsed = parse_key_name(token);
+                if (!parsed || key_seen) return 0;
+                key = parsed;
+                key_seen = 1;
+            }
+        }
         if (!next) break;
         cursor = next + 1;
     }
@@ -672,6 +761,98 @@ static int parse_hotkey(const char *text, UINT *modifiers, UINT *vk) {
     *modifiers = mods;
     *vk = (UINT)key;
     return 1;
+}
+
+static int format_key_name(UINT vk, char *out, size_t cap) {
+    const char *name = NULL;
+    char buf[32];
+    if (!out || cap == 0) return 0;
+    if (vk >= 'A' && vk <= 'Z') {
+        buf[0] = (char)vk; buf[1] = 0; name = buf;
+    } else if (vk >= '0' && vk <= '9') {
+        buf[0] = (char)vk; buf[1] = 0; name = buf;
+    } else if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) {
+        sprintf(buf, "Numpad%u", (unsigned)(vk - VK_NUMPAD0)); name = buf;
+    } else if (vk >= VK_F1 && vk <= VK_F24) {
+        sprintf(buf, "F%u", (unsigned)(vk - VK_F1 + 1)); name = buf;
+    } else {
+        switch (vk) {
+            case VK_ESCAPE: name = "Esc"; break;
+            case VK_RETURN: name = "Enter"; break;
+            case VK_SPACE: name = "Space"; break;
+            case VK_TAB: name = "Tab"; break;
+            case VK_BACK: name = "Backspace"; break;
+            case VK_INSERT: name = "Insert"; break;
+            case VK_DELETE: name = "Delete"; break;
+            case VK_HOME: name = "Home"; break;
+            case VK_END: name = "End"; break;
+            case VK_PRIOR: name = "PageUp"; break;
+            case VK_NEXT: name = "PageDown"; break;
+            case VK_LEFT: name = "Left"; break;
+            case VK_RIGHT: name = "Right"; break;
+            case VK_UP: name = "Up"; break;
+            case VK_DOWN: name = "Down"; break;
+            case VK_SNAPSHOT: name = "PrintScreen"; break;
+            case VK_PAUSE: name = "Pause"; break;
+            case VK_CAPITAL: name = "CapsLock"; break;
+            case VK_NUMLOCK: name = "NumLock"; break;
+            case VK_SCROLL: name = "ScrollLock"; break;
+            case VK_OEM_PLUS: name = "Plus"; break;
+            case VK_OEM_MINUS: name = "Minus"; break;
+            case VK_OEM_COMMA: name = "Comma"; break;
+            case VK_OEM_PERIOD: name = "Period"; break;
+            case VK_OEM_1: name = "Semicolon"; break;
+            case VK_OEM_2: name = "Slash"; break;
+            case VK_OEM_3: name = "Backtick"; break;
+            case VK_OEM_4: name = "LeftBracket"; break;
+            case VK_OEM_5: name = "Backslash"; break;
+            case VK_OEM_6: name = "RightBracket"; break;
+            case VK_OEM_7: name = "Quote"; break;
+            case VK_OEM_102: name = "OEM102"; break;
+            case VK_MULTIPLY: name = "NumpadMult"; break;
+            case VK_ADD: name = "NumpadAdd"; break;
+            case VK_SUBTRACT: name = "NumpadSub"; break;
+            case VK_DECIMAL: name = "NumpadDot"; break;
+            case VK_DIVIDE: name = "NumpadDiv"; break;
+            default: {
+                wchar_t mapped = (wchar_t)MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR);
+                char *utf8;
+                if (!mapped || mapped < 0x20) return 0;
+                utf8 = wide_to_utf8_n(&mapped, 1);
+                if (!utf8 || !utf8[0] || utf8[1]) { free(utf8); return 0; }
+                if (strlen(utf8) >= cap) { free(utf8); return 0; }
+                strcpy(out, utf8);
+                free(utf8);
+                return 1;
+            }
+        }
+    }
+    if (strlen(name) >= cap) return 0;
+    strcpy(out, name);
+    return 1;
+}
+
+int input_normalize_hotkey(const char *text, char *out, size_t cap) {
+    UINT mods = 0, vk = 0;
+    char key[32];
+    size_t used = 0;
+    if (!out || cap == 0) return 0;
+    out[0] = 0;
+    if (!parse_hotkey(text, &mods, &vk) || !format_key_name(vk, key, sizeof(key))) return 0;
+#define APPEND_PART(s) do {     size_t n_ = strlen(s);     if (used && used + 3 < cap) { strcpy(out + used, " + "); used += 3; }     if (used + n_ >= cap) return 0;     strcpy(out + used, s); used += n_; } while (0)
+    if (mods & MOD_CONTROL) APPEND_PART("Ctrl");
+    if (mods & MOD_ALT) APPEND_PART("Alt");
+    if (mods & MOD_SHIFT) APPEND_PART("Shift");
+    if (mods & MOD_WIN) APPEND_PART("Win");
+    APPEND_PART(key);
+#undef APPEND_PART
+    return 1;
+}
+
+int input_hotkey_equal(const char *a, const char *b) {
+    UINT am = 0, bm = 0, av = 0, bv = 0;
+    if (!parse_hotkey(a, &am, &av) || !parse_hotkey(b, &bm, &bv)) return 0;
+    return am == bm && av == bv;
 }
 
 static void input_message_utf8(wchar_t *out, size_t cap, const wchar_t *fmt, const char *arg1, const char *arg2) {
@@ -687,11 +868,28 @@ int input_validate_hotkey(const char *text) {
     return parse_hotkey(text, &mods, &vk);
 }
 
+static int hotkey_vk_is_down(UINT vk) {
+    static const BYTE nav_for_numpad[10] = {
+        VK_INSERT, VK_END, VK_DOWN, VK_NEXT, VK_LEFT,
+        VK_CLEAR, VK_RIGHT, VK_HOME, VK_UP, VK_PRIOR
+    };
+    if (GetAsyncKeyState((int)vk) & 0x8000) return 1;
+    /* При выключенном NumLock физическая клавиша Numpad приходит как
+       навигационная. Проверяем оба варианта, чтобы удержание сканера
+       не обрывалось после отпускания. */
+    if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) {
+        BYTE nav = nav_for_numpad[vk - VK_NUMPAD0];
+        return (GetAsyncKeyState(nav) & 0x8000) != 0 || g_keyDown[nav] != 0;
+    }
+    if (vk == VK_DECIMAL) return (GetAsyncKeyState(VK_DELETE) & 0x8000) != 0 || g_keyDown[VK_DELETE];
+    return 0;
+}
+
 int input_hotkey_is_down(const char *text) {
     UINT mods = 0, vk = 0;
     if (!parse_hotkey(text, &mods, &vk)) return 0;
     if (!hotkey_modifiers_match(mods)) return 0;
-    return (GetAsyncKeyState((int)vk) & 0x8000) != 0;
+    return hotkey_vk_is_down(vk);
 }
 
 void input_unregister_hotkeys(void) {
@@ -710,25 +908,38 @@ void input_register_hotkeys(void) {
     wchar_t warning[256];
     if (!g_hwnd) return;
     input_unregister_hotkeys();
+    memset(g_bindFallback, 0, sizeof(g_bindFallback));
+    g_scannerFallback = 0;
     if (parse_hotkey(g_config.toggle_hotkey, &mods, &vk)) {
         /* Даже если Windows не даёт зарегистрировать клавишу, её обрабатывают
            низкоуровневый hook и независимый опрос GetAsyncKeyState. */
         RegisterHotKey(g_hwnd, HOTKEY_TOGGLE_ID, mods | MOD_NOREPEAT, vk);
     }
     if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) {
-        if (!RegisterHotKey(g_hwnd, HOTKEY_SCAN_ID, mods | MOD_NOREPEAT, vk)) {
-            if (!failed) input_message_utf8(warning, 256, L"Клавиша сканера %ls занята другой программой", g_config.scanner.hotkey, NULL);
+        int numpad = (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) || vk == VK_DECIMAL ||
+            vk == VK_ADD || vk == VK_SUBTRACT || vk == VK_MULTIPLY || vk == VK_DIVIDE;
+        if (numpad) {
+            g_scannerFallback = 1;
+        } else if (!RegisterHotKey(g_hwnd, HOTKEY_SCAN_ID, mods | MOD_NOREPEAT, vk)) {
+            g_scannerFallback = 1;
+            if (!failed) input_message_utf8(warning, 256, L"Клавиша сканера %ls занята — включён резервный перехват", g_config.scanner.hotkey, NULL);
             failed = 1;
         }
     }
-    for (i = 0; i < g_config.bind_count; i++) {
+    for (i = 0; i < g_config.bind_count && i < MAX_BINDS; i++) {
         Bind *b = &g_config.binds[i];
         if (!b->enabled || !b->hotkey || !*b->hotkey) continue;
         if (parse_hotkey(b->hotkey, &mods, &vk)) {
-            if (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) continue; /* handled by the low-level hook */
+            int numpad = (vk >= VK_NUMPAD0 && vk <= VK_NUMPAD9) || vk == VK_DECIMAL ||
+                vk == VK_ADD || vk == VK_SUBTRACT || vk == VK_MULTIPLY || vk == VK_DIVIDE;
+            if (numpad) {
+                g_bindFallback[i] = 1;
+                continue; /* physical Numpad is handled by the low-level hook */
+            }
             if (!RegisterHotKey(g_hwnd, HOTKEY_BIND_BASE + i, mods | MOD_NOREPEAT, vk)) {
+                g_bindFallback[i] = 1;
                 if (!failed) {
-                    input_message_utf8(warning, 256, L"Клавиша %ls («%ls») занята или конфликтует", b->hotkey, b->name ? b->name : "бинд");
+                    input_message_utf8(warning, 256, L"Клавиша %ls («%ls») занята — включён резервный перехват", b->hotkey, b->name ? b->name : "бинд");
                 }
                 failed = 1;
             }
@@ -1152,7 +1363,7 @@ void input_execute_report_bind(int index) {
     HANDLE thread;
     HWND game;
     int i;
-    if (!src || src->type != ACTION_TEXT) return;
+    if (!src || src->type == ACTION_KEYS) return;
     game = input_game_window();
     if (!game) return;
     work = (ExecWorker *)xmalloc(sizeof(ExecWorker));

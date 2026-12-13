@@ -76,7 +76,8 @@ static int category_zone(const char *category) {
 }
 
 static int report_button_wanted(const Bind *b) {
-    if (!b->enabled || b->type != ACTION_TEXT) return 0;
+    if (!b->enabled || !b->show_in_reports) return 0;
+    if (b->type == ACTION_KEYS) return 0;
     if (b->context == 2 || b->context == 3) return 0;
     if (!b->value || !*b->value) return 0;
     return 1;
@@ -202,14 +203,14 @@ static void build_layout(void) {
        «Задания» y≈197, «Обращение» y≈296; правый край меню x≈190.
        Масштабируем по высоте, как игровой HUD, поэтому на широких
        мониторах панели не уезжают к центру экрана. */
-    scale_y = ch;
-    font_pixel = clamp_int((17 * scale_y) / 1080, 13, 24);
+    scale_y = ch * g_config.report.scale / 100;
+    font_pixel = clamp_int((17 * scale_y) / 1080, 13, 28);
     ensure_fonts(font_pixel);
     {
-        int button_h = clamp_int((42 * scale_y) / 1080, 34, 52);
-        int gap = clamp_int((6 * scale_y) / 1080, 4, 10);
-        int header = clamp_int((30 * scale_y) / 1080, 26, 36);
-        int button_w = clamp_int((196 * scale_y) / 1080, 168, 252);
+        int button_h = clamp_int((42 * scale_y) / 1080, 34, 60);
+        int gap = clamp_int((6 * scale_y) / 1080, 4, 12);
+        int header = clamp_int((30 * scale_y) / 1080, 26, 42);
+        int button_w = clamp_int((204 * scale_y) / 1080, 168, 286);
         int menu_x = origin.x + (202 * scale_y) / 1080;
         int char_y = origin.y + (66 * scale_y) / 1080;
         int task_y = origin.y + (168 * scale_y) / 1080;
@@ -292,17 +293,23 @@ static void paint_panel(HWND hwnd, int zone) {
     FillRect(dc, &client, transparent);
     DeleteObject(transparent);
     panel = client;
-    draw_round(dc, &panel, RGB(10, 17, 27), RGB(61, 93, 84), 12);
+    draw_round(dc, &panel, RGB(15, 15, 20), RGB(66, 30, 39), 12);
+    {
+        RECT top = {panel.left + 1, panel.top + 1, panel.right - 1, panel.top + 5};
+        HBRUSH accent = CreateSolidBrush(RGB(227, 38, 61));
+        FillRect(dc, &top, accent);
+        DeleteObject(accent);
+    }
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(139, 239, 198));
+    SetTextColor(dc, RGB(255, 104, 122));
     SelectObject(dc, g_titleFont);
     {
         RECT title_rc = {12, 7, client.right - 12, 27};
         DrawTextW(dc, title, -1, &title_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
-    if (zone == REPORT_ZONE_REPORT) {
+    if (zone == REPORT_ZONE_REPORT && g_config.report.show_hints) {
         RECT hint_rc = {12, 25, client.right - 12, 40};
-        SetTextColor(dc, RGB(151, 172, 190));
+        SetTextColor(dc, RGB(160, 145, 152));
         SelectObject(dc, g_font);
         DrawTextW(dc, L"Нажатие вставит ответ в выбранное поле игры", -1, &hint_rc,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -319,23 +326,23 @@ static void paint_panel(HWND hwnd, int zone) {
         rc.bottom -= g_panelRects[zone].top;
         hover = g_hoverZone == zone && g_hoverIndex == i;
         pressed = g_pressedZone == zone && g_pressedIndex == i;
-        draw_round(dc, &rc, pressed ? RGB(40, 95, 78) : (hover ? RGB(32, 68, 61) : RGB(24, 38, 52)),
-            hover ? RGB(100, 240, 186) : RGB(54, 79, 92), 8);
+        draw_round(dc, &rc, pressed ? RGB(105, 21, 34) : (hover ? RGB(62, 24, 33) : RGB(28, 28, 35)),
+            hover ? RGB(255, 61, 85) : RGB(55, 44, 52), 8);
         {
             RECT bar = {rc.left + 4, rc.top + 8, rc.left + 7, rc.bottom - 8};
-            HBRUSH accent = CreateSolidBrush(zone == REPORT_ZONE_REPORT ? RGB(82, 224, 166) : RGB(92, 150, 255));
+            HBRUSH accent = CreateSolidBrush(hover ? RGB(255, 61, 85) : RGB(227, 38, 61));
             FillRect(dc, &bar, accent);
             DeleteObject(accent);
         }
         {
             RECT name_rc = {rc.left + 13, rc.top + 3, rc.right - 7, b->trigger[0] ? rc.top + 23 : rc.bottom - 3};
-            SetTextColor(dc, RGB(239, 246, 252));
+            SetTextColor(dc, RGB(244, 240, 242));
             SelectObject(dc, g_boldFont);
             DrawTextW(dc, b->name, -1, &name_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
         if (b->trigger[0]) {
             RECT trigger_rc = {rc.left + 13, rc.top + 22, rc.right - 7, rc.bottom - 2};
-            SetTextColor(dc, RGB(157, 183, 201));
+            SetTextColor(dc, RGB(190, 150, 161));
             SelectObject(dc, g_font);
             DrawTextW(dc, b->trigger, -1, &trigger_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
@@ -425,7 +432,8 @@ static void ensure_window(int zone) {
         REPORT_OVERLAY_CLASS, L"", WS_POPUP, 0, 0, 10, 10, NULL, NULL, g_hInst, NULL);
     if (g_panels[zone]) {
         SetWindowLongPtrW(g_panels[zone], GWLP_USERDATA, (LONG_PTR)zone);
-        SetLayeredWindowAttributes(g_panels[zone], RGB(255, 0, 255), 214, LWA_COLORKEY | LWA_ALPHA);
+        SetLayeredWindowAttributes(g_panels[zone], RGB(255, 0, 255),
+            (BYTE)g_config.report.opacity, LWA_COLORKEY | LWA_ALPHA);
     }
 }
 
@@ -478,6 +486,8 @@ void report_overlay_sync(int enabled) {
     if (changed) build_layout();
     for (i = 0; i < REPORT_ZONE_COUNT; i++) {
         if (g_panels[i] && IsWindow(g_panels[i]) && g_panelHasButtons[i]) {
+            SetLayeredWindowAttributes(g_panels[i], RGB(255, 0, 255),
+                (BYTE)g_config.report.opacity, LWA_COLORKEY | LWA_ALPHA);
             SetWindowPos(g_panels[i], HWND_TOPMOST,
                 g_panelRects[i].left, g_panelRects[i].top,
                 g_panelRects[i].right - g_panelRects[i].left,
@@ -495,4 +505,11 @@ void report_overlay_shutdown(void) {
         g_panels[i] = NULL;
     }
     clear_fonts();
+}
+
+void report_overlay_show_preview(void) {
+    if (!input_game_window()) return;
+    /* sync создаст окна при первом показе. Если заранее выставить
+       g_visible, создание окон пропускается и превью остаётся пустым. */
+    report_overlay_sync(1);
 }

@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "3.1.0"
+#define APP_VERSION "4.0.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -92,6 +92,35 @@
 #define IDC_TRAY_EXIT 159
 #define IDC_SAVE_SCAN 160
 #define IDC_SAVE_SETTINGS 161
+#define IDC_REPORT_BUTTON 162
+#define IDC_REPORT_OPACITY 163
+#define IDC_REPORT_SCALE 164
+#define IDC_SAVE_APPEARANCE 165
+#define IDC_NAV_HOME 166
+#define IDC_NAV_ANSWERS 167
+#define IDC_NEW_TEXT 168
+#define IDC_NEW_COMMAND 169
+#define IDC_NEW_KEYS 170
+#define IDC_NEW_ADMIN 171
+#define IDC_ANSWER_LIST 172
+#define IDC_ANSWER_EDIT 173
+#define IDC_ANSWER_TOGGLE 174
+#define IDC_OPEN_GAME 175
+#define IDC_ADMIN_LIST 176
+#define IDC_ADMIN_EDIT 177
+#define IDC_REPORT_HOTKEY 178
+#define IDC_CAPTURE_REPORT 179
+#define IDC_GAME_STATUS 180
+#define IDC_TEST_REPORT 181
+#define IDC_REPORT_HINTS 182
+#define IDC_NEW_CHARACTER 183
+#define IDC_NEW_TASK 184
+#define IDC_TRAY_OPEN 185
+#define IDC_TRAY_SETTINGS 186
+#define IDC_TRAY_COPY_ID 187
+#define IDC_GO_ANSWERS 188
+#define IDC_GO_SCAN 189
+#define IDC_GO_SETTINGS 190
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -109,7 +138,13 @@ typedef struct {
 
 #define HOTKEY_TOGGLE_ID 1
 #define HOTKEY_SCAN_ID 2
+#define HOTKEY_REPORT_ID 3
 #define HOTKEY_BIND_BASE 100
+
+#define CAPTURE_TOGGLE 1
+#define CAPTURE_BIND 2
+#define CAPTURE_SCANNER 3
+#define CAPTURE_REPORT 4
 
 typedef enum {
     ACTION_TEXT = 0,
@@ -127,11 +162,12 @@ typedef struct {
     char *value;
     int type;
     int enabled;
-    int only_reports;      /* legacy: kept for config compatibility */
-    int context;           /* 0 = anywhere in game, 1 = reports only, 2 = chat only */
+    int only_reports;
+    int context;
     int open_chat;
     int send_enter;
     int trigger_enter;
+    int show_in_reports;
 } Bind;
 
 typedef struct {
@@ -149,6 +185,12 @@ typedef struct {
 } ScannerConfig;
 
 typedef struct {
+    int opacity;
+    int scale;
+    int show_hints;
+} ReportConfig;
+
+typedef struct {
     char *toggle_hotkey;
     int restore_clipboard;
     char **categories;
@@ -156,6 +198,7 @@ typedef struct {
     Bind *binds;
     int bind_count;
     ScannerConfig scanner;
+    ReportConfig report;
     int config_version;
 } Config;
 
@@ -168,7 +211,6 @@ extern int g_cursorFree;
 extern int g_captureActive;
 extern int g_captureTarget;
 
-/* memory / utf */
 char *xstrdup(const char *s);
 void *xmalloc(size_t n);
 void *xrealloc(void *p, size_t n);
@@ -177,7 +219,6 @@ char *wide_to_utf8_n(const wchar_t *w, int len);
 wchar_t *utf8_to_wide(const char *s);
 wchar_t *utf8_to_wide_n(const char *s, int len);
 
-/* config */
 void config_defaults(void);
 void config_free(void);
 int config_load(void);
@@ -189,8 +230,8 @@ void config_delete_category(int index);
 int config_add_bind(const char *category);
 void config_delete_bind(int index);
 Bind *config_bind_at(int index);
+int config_create_bind(int type, const char *category);
 
-/* input */
 void input_init(void);
 void input_shutdown(void);
 void input_register_hotkeys(void);
@@ -205,9 +246,10 @@ int input_can_execute_bind(int index);
 HWND input_game_window(void);
 int input_validate_hotkey(const char *text);
 int input_hotkey_is_down(const char *text);
+int input_hotkey_equal(const char *a, const char *b);
+int input_normalize_hotkey(const char *text, char *out, size_t cap);
 const wchar_t *input_game_mode(void);
 
-/* scanner */
 void scanner_init(void);
 void scanner_shutdown(void);
 int scanner_hotkey_pressed(void);
@@ -215,6 +257,7 @@ void scanner_scan_once(void);
 int scanner_is_active(void);
 const wchar_t *scanner_status_text(void);
 int scanner_copy_last_id(void);
+void scanner_clear_last_id(void);
 void scanner_clear_history(void);
 void scanner_set_last_id(const char *id, int confidence);
 int scanner_get_last_id(char *out, size_t cap, int *confidence);
@@ -223,13 +266,12 @@ int scanner_last_result_ok(void);
 void scanner_show_preview(void);
 void scanner_hide_overlay(void);
 
-/* report overlay */
 void report_overlay_init(void);
 void report_overlay_shutdown(void);
 void report_overlay_sync(int enabled);
 void report_overlay_hide(void);
+void report_overlay_show_preview(void);
 
-/* ui */
 int ui_init(int nCmdShow);
 void ui_show(void);
 void ui_hide(void);
@@ -239,5 +281,6 @@ void ui_refresh_binds(void);
 void ui_set_status(const wchar_t *text);
 void ui_tray_balloon(const wchar_t *title, const wchar_t *text);
 void ui_scan_updated(void);
+void ui_report_updated(void);
 
 #endif

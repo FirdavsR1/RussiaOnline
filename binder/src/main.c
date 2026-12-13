@@ -47,7 +47,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
                 HANDLE process = NULL;
                 GetWindowThreadProcessId(existing, &pid);
                 if (pid) process = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid);
-                PostMessageW(existing, WM_COMMAND, 2, 0); /* tray: exit */
+                PostMessageW(existing, WM_COMMAND, IDC_TRAY_EXIT, 0); /* tray: exit */
                 if (process) {
                     if (WaitForSingleObject(process, 2000) == WAIT_TIMEOUT) {
                         TerminateProcess(process, 0);
@@ -81,15 +81,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     }
     input_init();
     scanner_init();
-    if (input_is_game_active()) {
-        ui_show();
-    } else {
-        ShowWindow(g_hwnd, SW_HIDE);
-    }
+    /* Показываем панель сразу: первый запуск не должен выглядеть так,
+       будто программа не запустилась. В игре панель станет overlay, на
+       рабочем столе останется обычным окном настроек. */
+    ui_show();
     {
         wchar_t tip[256];
         wchar_t *hotkey = utf8_to_wide(g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
-        _snwprintf(tip, 256, L"Запущен. %ls — открыть/скрыть окно. Значок доступен в трее.", hotkey);
+        _snwprintf(tip, 256, L"Запущен. %ls — открыть/скрыть панель. Значок доступен в трее.", hotkey);
         free(hotkey);
         ui_tray_balloon(L"Russia Online Binder v" APP_VERSION, tip);
     }

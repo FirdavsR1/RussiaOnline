@@ -114,6 +114,7 @@ static Bind *new_bind(const char *category, const char *name, int type, const ch
     b->open_chat = (type != ACTION_KEYS);
     b->send_enter = (type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC);
     b->trigger_enter = 0;
+    b->show_in_reports = (type == ACTION_TEXT || type == ACTION_COMMAND);
     return b;
 }
 
@@ -176,12 +177,16 @@ void config_defaults(void) {
     static const char *t_nesog[] = {"несог ", "динах ", "ytcju ", "lbyf[ "};
     static const char *t_admot[] = {"адмот ", "адфикс ", "flvjn ", "flabrc "};
     static const char *t_polsit[] = {"полсит ", "налк ", "gjkcbn ", "yfkr "};
+    static const char *t_warning[] = {"преднаруш ", "ghtlyfhei "};
 
     config_free();
     g_config.toggle_hotkey = xstrdup("Alt+E");
     g_config.restore_clipboard = 1;
     scanner_defaults();
-    g_config.config_version = 4;
+    g_config.report.opacity = 232;
+    g_config.report.scale = 100;
+    g_config.report.show_hints = 1;
+    g_config.config_version = 6;
     add_category_raw("Быстрые ответы");
     add_category_raw("Персонаж");
     add_category_raw("Задания");
@@ -199,6 +204,7 @@ void config_defaults(void) {
     add_quick("Несогласие", "Если не согласны с действиями/решениями администрации вы можете оставить жалобу в личном кабинете.", t_nesog, 4);
     add_quick("Откат", "Администрация не предоставляет откаты от своего лица игрокам.", t_admot, 4);
     add_quick("Полная ситуация", "Если у вас есть полная фиксация с нарушением - оставьте жалобу в личном кабинете.", t_polsit, 4);
+    add_quick("Предупреждение 1.10", "Приветствую, Вы нарушаете 1.10 ПГО. К сожалению, если данные действия с Вашей стороны не прекратятся, то я вынужден буду выдать наказание. Настоятельно рекомендую ознакомиться с правилами проекта, спасибо за понимание.", t_warning, 2);
 
     add_quick_to("Персонаж", "Проверка", "Сейчас проверю информацию по вашему персонажу, ожидайте.", NULL, 0);
     add_quick_to("Задания", "Проверка", "Сейчас проверю ваше задание, ожидайте.", NULL, 0);
@@ -246,6 +252,7 @@ static char *json_string(cJSON *obj, const char *key, const char *fallback) {
 static int json_int(cJSON *obj, const char *key, int fallback) {
     cJSON *v = cJSON_GetObjectItemCaseSensitive(obj, key);
     if (cJSON_IsNumber(v)) return v->valueint;
+    if (cJSON_IsBool(v)) return cJSON_IsTrue(v) ? 1 : 0;
     return fallback;
 }
 
@@ -272,6 +279,7 @@ static void parse_bind(cJSON *obj) {
     b->open_chat = json_int(obj, "openChat", b->type != ACTION_KEYS);
     b->send_enter = json_int(obj, "sendEnter", b->type == ACTION_COMMAND || b->type == ACTION_ADMIN_STATIC);
     b->trigger_enter = json_int(obj, "triggerEnter", 0);
+    b->show_in_reports = json_int(obj, "showInReports", b->type == ACTION_TEXT || b->type == ACTION_COMMAND);
     free(b->value);
     b->value = json_string(obj, "value", "");
     triggers = cJSON_GetObjectItemCaseSensitive(obj, "triggers");
@@ -312,6 +320,21 @@ int config_load(void) {
     g_config.restore_clipboard = json_int(root, "restoreClipboard", 1);
     g_config.config_version = json_int(root, "version", 1);
     scanner_defaults();
+    g_config.report.opacity = 232;
+    g_config.report.scale = 100;
+    g_config.report.show_hints = 1;
+    {
+        cJSON *report = cJSON_GetObjectItemCaseSensitive(root, "reportOverlay");
+        if (cJSON_IsObject(report)) {
+            g_config.report.opacity = json_int(report, "opacity", 232);
+            g_config.report.scale = json_int(report, "scale", 100);
+            g_config.report.show_hints = json_int(report, "showHints", 1);
+        }
+    }
+    if (g_config.report.opacity < 140) g_config.report.opacity = 140;
+    if (g_config.report.opacity > 255) g_config.report.opacity = 255;
+    if (g_config.report.scale < 80) g_config.report.scale = 80;
+    if (g_config.report.scale > 140) g_config.report.scale = 140;
     free(g_config.scanner.last_static);
     g_config.scanner.last_static = xstrdup("");
     {
@@ -417,6 +440,39 @@ int config_load(void) {
         g_config.config_version = 4;
         config_save();
     }
+    if (g_config.config_version < 5) {
+        int bi;
+        for (bi = 0; bi < g_config.bind_count; bi++) {
+            Bind *b = &g_config.binds[bi];
+            b->show_in_reports = (b->type == ACTION_TEXT || b->type == ACTION_COMMAND)
+                && b->context != 2 && b->context != 3;
+        }
+        g_config.config_version = 5;
+        config_save();
+    }
+    if (g_config.config_version < 6) {
+        int found = 0;
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            int ti;
+            for (ti = 0; ti < b->trigger_count; ti++) {
+                if (b->triggers[ti] && strncmp(b->triggers[ti], "преднаруш", strlen("преднаруш")) == 0) found = 1;
+            }
+        }
+        if (!found) {
+            const char *warning[] = {"преднаруш ", "ghtlyfhei "};
+            int has_answers = 0;
+            for (i = 0; i < g_config.category_count; i++) {
+                if (strcmp(g_config.categories[i], "Быстрые ответы") == 0) has_answers = 1;
+            }
+            if (!has_answers) add_category_raw("Быстрые ответы");
+            add_quick("Предупреждение 1.10",
+                "Приветствую, Вы нарушаете 1.10 ПГО. К сожалению, если данные действия с Вашей стороны не прекратятся, то я вынужден буду выдать наказание. Настоятельно рекомендую ознакомиться с правилами проекта, спасибо за понимание.",
+                warning, 2);
+        }
+        g_config.config_version = 6;
+        config_save();
+    }
     cJSON_Delete(root);
     return 1;
 }
@@ -432,6 +488,13 @@ int config_save(void) {
     cJSON_AddNumberToObject(root, "version", g_config.config_version ? g_config.config_version : 2);
     cJSON_AddStringToObject(root, "toggleHotkey", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
     cJSON_AddBoolToObject(root, "restoreClipboard", g_config.restore_clipboard);
+    {
+        cJSON *report = cJSON_CreateObject();
+        cJSON_AddNumberToObject(report, "opacity", g_config.report.opacity);
+        cJSON_AddNumberToObject(report, "scale", g_config.report.scale);
+        cJSON_AddBoolToObject(report, "showHints", g_config.report.show_hints);
+        cJSON_AddItemToObject(root, "reportOverlay", report);
+    }
     {
         cJSON *scan = cJSON_CreateObject();
         cJSON *history = cJSON_CreateArray();
@@ -470,6 +533,7 @@ int config_save(void) {
         cJSON_AddBoolToObject(obj, "openChat", b->open_chat);
         cJSON_AddBoolToObject(obj, "sendEnter", b->send_enter);
         cJSON_AddBoolToObject(obj, "triggerEnter", b->trigger_enter);
+        cJSON_AddBoolToObject(obj, "showInReports", b->show_in_reports);
         cJSON_AddStringToObject(obj, "value", b->value ? b->value : "");
         for (j = 0; j < b->trigger_count; j++) {
             cJSON_AddItemToArray(trigs, cJSON_CreateString(b->triggers[j]));
@@ -569,4 +633,44 @@ void config_delete_bind(int index) {
 Bind *config_bind_at(int index) {
     if (index < 0 || index >= g_config.bind_count) return NULL;
     return &g_config.binds[index];
+}
+
+int config_create_bind(int type, const char *category) {
+    const char *name = "Новый бинд";
+    const char *value = "";
+    Bind *b;
+    int index;
+    if (type == ACTION_COMMAND) {
+        name = "Новая команда";
+        value = "/";
+    } else if (type == ACTION_KEYS) {
+        name = "Новое сочетание";
+        value = "Ctrl+Shift+F1";
+    } else if (type == ACTION_ADMIN_STATIC) {
+        name = "Наказание · Static ID";
+        value = "/ajail {static} 60 DM";
+    } else {
+        name = "Новый быстрый ответ";
+    }
+    if (!category || !*category) {
+        category = (type == ACTION_ADMIN_STATIC) ? "Админ · Static ID"
+            : (type == ACTION_TEXT ? "Быстрые ответы"
+            : (type == ACTION_KEYS ? "Свои бинды" : "Игровые команды"));
+    }
+    if (config_add_category(category) < 0) return -1;
+    index = config_add_bind(category);
+    if (index < 0) return -1;
+    b = config_bind_at(index);
+    free(b->name);
+    free(b->value);
+    b->name = xstrdup(name);
+    b->value = xstrdup(value);
+    b->type = type;
+    b->context = type == ACTION_TEXT ? 1 : 0;
+    b->open_chat = type != ACTION_KEYS;
+    b->send_enter = type == ACTION_COMMAND;
+    b->trigger_enter = 0;
+    b->show_in_reports = (type == ACTION_TEXT);
+    config_save();
+    return index;
 }

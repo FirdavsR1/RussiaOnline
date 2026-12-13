@@ -41,6 +41,10 @@ static void set_status(const wchar_t *text) {
 }
 
 static void post_update(void) {
+    /* Overlay принадлежит UI-потоку, но InvalidateRect лишь ставит WM_PAINT
+       в очередь. Так рамка показывает текущий статус и найденный ID, пока
+       идёт удержание клавиши. */
+    if (g_overlay && IsWindow(g_overlay)) InvalidateRect(g_overlay, NULL, FALSE);
     if (g_hwnd) PostMessageW(g_hwnd, WM_APP_SCAN_UPDATE, 0, 0);
 }
 
@@ -285,14 +289,14 @@ static void paint_overlay(HWND hwnd) {
     /* Внутри рамки не заливаем игру: пользователь должен видеть Static ID.
        Прозрачность даёт magenta color key, здесь остаются только рамка,
        уголки и подписи. */
-    border = CreatePen(PS_SOLID, 2, RGB(70, 230, 170));
+    border = CreatePen(PS_SOLID, 2, RGB(227, 38, 61));
     old_pen = SelectObject(dc, border);
     old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
     Rectangle(dc, scan.left, scan.top, scan.right, scan.bottom);
     {
         int len = 22;
         int x1 = scan.left, y1 = scan.top, x2 = scan.right - 1, y2 = scan.bottom - 1;
-        HPEN bright = CreatePen(PS_SOLID, 4, RGB(155, 255, 215));
+        HPEN bright = CreatePen(PS_SOLID, 4, RGB(255, 92, 112));
         SelectObject(dc, bright);
         MoveToEx(dc, x1, y1 + len, NULL); LineTo(dc, x1, y1); LineTo(dc, x1 + len, y1);
         MoveToEx(dc, x2 - len, y1, NULL); LineTo(dc, x2, y1); LineTo(dc, x2, y2 - len);
@@ -305,7 +309,7 @@ static void paint_overlay(HWND hwnd) {
     SelectObject(dc, old_pen);
     DeleteObject(border);
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(225, 255, 244));
+    SetTextColor(dc, RGB(255, 224, 229));
     SelectObject(dc, g_overlayFont);
     {
         const wchar_t *title = g_overlayPreview ? L"ОБЛАСТЬ СКАНИРОВАНИЯ" : L"СКАНИРОВАНИЕ · ОТПУСТИТЕ КЛАВИШУ, ЧТОБЫ СОХРАНИТЬ";
@@ -330,7 +334,7 @@ static void paint_overlay(HWND hwnd) {
         DrawTextW(dc, id, -1, &idrc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     }
     SelectObject(dc, g_overlayFont);
-    SetTextColor(dc, RGB(190, 224, 215));
+    SetTextColor(dc, RGB(230, 190, 199));
     {
         RECT src = scan;
         src.top = scan.bottom - 30;
@@ -456,6 +460,22 @@ int scanner_get_last_id(char *out, size_t cap, int *confidence) {
 void scanner_set_last_id(const char *id, int confidence) {
     if (!id || !*id) return;
     commit_result(id, confidence > 0 ? confidence : 100, 0);
+    post_update();
+}
+
+
+void scanner_clear_last_id(void) {
+    ensure_lock();
+    EnterCriticalSection(&g_scanLock);
+    g_scanLastId[0] = 0;
+    g_scanLastConfidence = 0;
+    g_scanCandidate[0] = 0;
+    g_scanCandidateConfidence = 0;
+    LeaveCriticalSection(&g_scanLock);
+    free(g_config.scanner.last_static);
+    g_config.scanner.last_static = xstrdup("");
+    g_config.scanner.last_confidence = 0;
+    set_status(L"Static ID очищен — можно захватить новый");
     post_update();
 }
 
