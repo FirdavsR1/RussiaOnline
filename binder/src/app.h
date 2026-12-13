@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.0.0"
+#define APP_VERSION "4.0.1"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -121,6 +121,9 @@
 #define IDC_GO_ANSWERS 188
 #define IDC_GO_SCAN 189
 #define IDC_GO_SETTINGS 190
+#define IDC_EDIT_LAYOUT 191
+#define IDC_RESET_LAYOUT 192
+#define IDC_REPORT_TITLE 193
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -168,6 +171,12 @@ typedef struct {
     int send_enter;
     int trigger_enter;
     int show_in_reports;
+    int report_custom;
+    int report_x;
+    int report_y;
+    int report_w;
+    int report_h;
+    char *report_title;
 } Bind;
 
 typedef struct {
@@ -231,6 +240,7 @@ int config_add_bind(const char *category);
 void config_delete_bind(int index);
 Bind *config_bind_at(int index);
 int config_create_bind(int type, const char *category);
+void config_bind_short_title(const Bind *b, wchar_t *out, size_t cap);
 
 void input_init(void);
 void input_shutdown(void);
@@ -271,6 +281,9 @@ void report_overlay_shutdown(void);
 void report_overlay_sync(int enabled);
 void report_overlay_hide(void);
 void report_overlay_show_preview(void);
+int report_overlay_edit_mode(int enable);
+void report_overlay_reset_layout(void);
+int report_overlay_is_editing(void);
 
 int ui_init(int nCmdShow);
 void ui_show(void);
@@ -282,5 +295,6 @@ void ui_set_status(const wchar_t *text);
 void ui_tray_balloon(const wchar_t *title, const wchar_t *text);
 void ui_scan_updated(void);
 void ui_report_updated(void);
+void ui_edit_bind(int index);
 
 #endif

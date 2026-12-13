@@ -64,6 +64,7 @@ static void free_bind(Bind *b) {
     free(b->category);
     free(b->hotkey);
     free(b->value);
+    free(b->report_title);
     for (i = 0; i < b->trigger_count; i++) free(b->triggers[i]);
     free(b->triggers);
     memset(b, 0, sizeof(*b));
@@ -109,8 +110,9 @@ static Bind *new_bind(const char *category, const char *name, int type, const ch
     b->value = xstrdup(value ? value : "");
     b->type = type;
     b->enabled = 1;
-    b->only_reports = (type == ACTION_TEXT);
-    b->context = (type == ACTION_TEXT) ? 1 : ((type == ACTION_ADMIN_STATIC) ? 0 : ((type == ACTION_COMMAND) ? 3 : 0));
+    b->only_reports = 0;
+    b->context = (type == ACTION_TEXT || type == ACTION_ADMIN_STATIC) ? 2
+        : ((type == ACTION_COMMAND) ? 3 : 0);
     b->open_chat = (type != ACTION_KEYS);
     b->send_enter = (type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC);
     b->trigger_enter = 0;
@@ -162,7 +164,7 @@ static void scanner_defaults(void) {
     g_config.scanner.offset_x = 0;
     g_config.scanner.offset_y = 0;
     g_config.scanner.auto_copy = 1;
-    g_config.scanner.sound = 1;
+    g_config.scanner.sound = 0;
     g_config.scanner.last_confidence = 0;
 }
 
@@ -186,7 +188,7 @@ void config_defaults(void) {
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
-    g_config.config_version = 7;
+    g_config.config_version = 8;
     add_category_raw("Быстрые ответы");
     add_category_raw("Персонаж");
     add_category_raw("Задания");
@@ -280,6 +282,13 @@ static void parse_bind(cJSON *obj) {
     b->send_enter = json_int(obj, "sendEnter", b->type == ACTION_COMMAND || b->type == ACTION_ADMIN_STATIC);
     b->trigger_enter = json_int(obj, "triggerEnter", 0);
     b->show_in_reports = json_int(obj, "showInReports", b->type == ACTION_TEXT || b->type == ACTION_COMMAND);
+    b->report_custom = json_int(obj, "reportCustom", 0);
+    b->report_x = json_int(obj, "reportX", 0);
+    b->report_y = json_int(obj, "reportY", 0);
+    b->report_w = json_int(obj, "reportW", 0);
+    b->report_h = json_int(obj, "reportH", 0);
+    if (b->report_w < 40 || b->report_h < 20) b->report_custom = 0;
+    b->report_title = json_string(obj, "reportTitle", "");
     free(b->value);
     b->value = json_string(obj, "value", "");
     triggers = cJSON_GetObjectItemCaseSensitive(obj, "triggers");
@@ -349,7 +358,7 @@ int config_load(void) {
             g_config.scanner.offset_x = json_int(scan, "offsetX", 0);
             g_config.scanner.offset_y = json_int(scan, "offsetY", 0);
             g_config.scanner.auto_copy = json_int(scan, "autoCopy", 1);
-            g_config.scanner.sound = json_int(scan, "sound", 1);
+            g_config.scanner.sound = json_int(scan, "sound", 0);
             g_config.scanner.last_confidence = json_int(scan, "lastConfidence", 0);
             free(g_config.scanner.last_static);
             g_config.scanner.last_static = json_string(scan, "lastStatic", "");
@@ -484,6 +493,20 @@ int config_load(void) {
         g_config.config_version = 7;
         config_save();
     }
+    if (g_config.config_version < 8) {
+        /* Дописки и подстановки нужны в чате, а в обращениях остаются только
+           отдельные кнопки. Старые текстовые бинды переводим на чат. */
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            if (b->type == ACTION_TEXT && (b->context == 0 || b->context == 1)) {
+                b->context = 2;
+                b->only_reports = 0;
+            }
+        }
+        g_config.scanner.sound = 0;
+        g_config.config_version = 8;
+        config_save();
+    }
     cJSON_Delete(root);
     return 1;
 }
@@ -545,6 +568,12 @@ int config_save(void) {
         cJSON_AddBoolToObject(obj, "sendEnter", b->send_enter);
         cJSON_AddBoolToObject(obj, "triggerEnter", b->trigger_enter);
         cJSON_AddBoolToObject(obj, "showInReports", b->show_in_reports);
+        cJSON_AddBoolToObject(obj, "reportCustom", b->report_custom);
+        cJSON_AddNumberToObject(obj, "reportX", b->report_x);
+        cJSON_AddNumberToObject(obj, "reportY", b->report_y);
+        cJSON_AddNumberToObject(obj, "reportW", b->report_w);
+        cJSON_AddNumberToObject(obj, "reportH", b->report_h);
+        cJSON_AddStringToObject(obj, "reportTitle", b->report_title ? b->report_title : "");
         cJSON_AddStringToObject(obj, "value", b->value ? b->value : "");
         for (j = 0; j < b->trigger_count; j++) {
             cJSON_AddItemToArray(trigs, cJSON_CreateString(b->triggers[j]));
@@ -620,13 +649,62 @@ void config_delete_category(int index) {
     config_save();
 }
 
+
+void config_bind_short_title(const Bind *b, wchar_t *out, size_t cap) {
+    const char *source;
+    wchar_t *wide;
+    wchar_t *line;
+    wchar_t *end;
+    size_t len = 0;
+    int auto_title;
+    if (!out || cap == 0) return;
+    out[0] = 0;
+    if (!b) return;
+    auto_title = !(b->report_title && *b->report_title);
+    if (!auto_title) {
+        source = b->report_title;
+    } else {
+        source = b->value ? b->value : "";
+    }
+    wide = utf8_to_wide(source);
+    line = wide;
+    /* Название по умолчанию — первая непустая строка готового текста.
+       Явно заданное reportTitle имеет приоритет и сохраняется отдельно. */
+    while (*line) {
+        while (*line == L'\r' || *line == L'\n' || *line == L' ' || *line == L'\t') line++;
+        end = line;
+        while (*end && *end != L'\r' && *end != L'\n') end++;
+        len = (size_t)(end - line);
+        while (len && (line[len - 1] == L' ' || line[len - 1] == L'\t')) len--;
+        if (len) break;
+        line = end;
+    }
+    if (!len) {
+        free(wide);
+        wide = utf8_to_wide(b->name && *b->name ? b->name : "Ответ");
+        line = wide;
+        len = wcslen(line);
+    }
+    if (auto_title && len > 48) {
+        size_t cut = 48;
+        while (cut > 24 && line[cut] != L' ' && line[cut] != L'\t') cut--;
+        if (cut <= 24) cut = 48;
+        len = cut;
+        while (len && (line[len - 1] == L' ' || line[len - 1] == L'\t' || line[len - 1] == L',' || line[len - 1] == L'.')) len--;
+    }
+    if (len >= cap) len = cap - 1;
+    if (len) wmemcpy(out, line, len);
+    out[len] = 0;
+    free(wide);
+}
+
 int config_add_bind(const char *category) {
     Bind *b;
     if (g_config.bind_count >= MAX_BINDS) return -1;
     b = new_bind(category && *category ? category : (g_config.category_count ? g_config.categories[0] : ""), "Новый бинд", ACTION_TEXT, "");
     if (!b) return -1;
-    b->only_reports = 1;
-    b->context = 1;
+    b->only_reports = 0;
+    b->context = 2;
     config_save();
     return g_config.bind_count - 1;
 }
@@ -678,7 +756,7 @@ int config_create_bind(int type, const char *category) {
     b->name = xstrdup(name);
     b->value = xstrdup(value);
     b->type = type;
-    b->context = type == ACTION_TEXT ? 1 : (type == ACTION_ADMIN_STATIC ? 2 : 0);
+    b->context = (type == ACTION_TEXT || type == ACTION_ADMIN_STATIC) ? 2 : 0;
     b->open_chat = type != ACTION_KEYS;
     b->send_enter = type == ACTION_COMMAND;
     b->trigger_enter = 0;

@@ -26,21 +26,6 @@ static wchar_t lower_char(wchar_t c) {
     return (wchar_t)towlower(c);
 }
 
-static int confusable_digit(wchar_t c) {
-    switch (c) {
-        case L'O': case L'o': case 0x041E: case 0x043E: return 0;
-        case L'I': case L'l': case L'|': return 1;
-        case L'Z': case L'z': return 2;
-        case L'A': return 4;
-        case L'S': case L's': case 0x0405: return 5;
-        case L'b': case 0x042C: return 6;
-        case L'B': return 8;
-        case L'g': case L'q': return 9;
-        default: break;
-    }
-    return -1;
-}
-
 static int contains_wide_ci(const wchar_t *text, const wchar_t *needle) {
     size_t n = wcslen(needle);
     size_t len = wcslen(text);
@@ -55,134 +40,159 @@ static int contains_wide_ci(const wchar_t *text, const wchar_t *needle) {
     return 0;
 }
 
+static int is_static_marker(wchar_t c) {
+    return c == L'#' || c == 0x2116; /* # или № */
+}
+
+static int marker_digit(wchar_t c) {
+    if (c >= L'0' && c <= L'9') return c - L'0';
+    return -1;
+}
+
+static int line_has_any(const wchar_t *line, const wchar_t **words, int count) {
+    int i;
+    for (i = 0; i < count; i++) {
+        if (contains_wide_ci(line, words[i])) return 1;
+    }
+    return 0;
+}
+
 int ocr_extract_static_id(const wchar_t *text, const char *hint, char *out, int out_cap, int *confidence, wchar_t *normalized, int normalized_cap) {
+    static const wchar_t *service_words[] = {
+        L"hp", L"arm", L"armor", L"frac", L"fam", L"vc:", L"xp", L"exp",
+        L"level", L"lvl", L"ping", L"уров", L"опыт", L"броня", L"здоров"
+    };
     wchar_t *hint_w = hint && *hint ? utf8_to_wide(hint) : NULL;
     int len = text ? (int)wcslen(text) : 0;
-    int i = 0;
-    int best_score = -1;
+    int i;
+    int total_lines = 1;
+    int best_score = -100000;
     wchar_t best[64];
     int best_len = 0;
     int best_conf = 0;
 
     if (out_cap > 0) out[0] = 0;
     if (confidence) *confidence = 0;
-    if (normalized && normalized_cap > 0) {
-        int n = len < normalized_cap - 1 ? len : normalized_cap - 1;
-        for (i = 0; i < n; i++) {
-            wchar_t c = text[i];
-            if (c == L'\r') c = L' ';
-            if (c == L'\n' || c == L'\t') c = L' ';
-            normalized[i] = c;
-        }
-        normalized[n] = 0;
-    }
-    best[0] = 0;
     if (!text || !len) {
         free(hint_w);
         return 0;
     }
-
-    i = 0;
-    while (i < len) {
-        wchar_t raw[64];
-        wchar_t digits[64];
-        int raw_len = 0;
-        int digit_count = 0;
-        int start = i;
-        int end;
-        int score;
-        int context_start;
-        int context_end;
-        int j;
-        int line_no = 0;
-        int line_bonus;
-        int line_start, line_end;
-        wchar_t line_text[160];
-        int line_len;
-        int service_number = 0;
-        wchar_t before = 0, after = 0;
-        int adjacent_letters = 0;
-
-        while (i < len && raw_len < 60) {
+    if (normalized && normalized_cap > 0) {
+        int n = len < normalized_cap - 1 ? len : normalized_cap - 1;
+        for (i = 0; i < n; i++) {
             wchar_t c = text[i];
-            int d = -1;
-            if (c >= L'0' && c <= L'9') d = c - L'0';
-            else if (digit_count > 0 || (i + 1 < len && ((text[i + 1] >= L'0' && text[i + 1] <= L'9')))) {
-                d = confusable_digit(c);
-            }
-            if (d < 0) break;
-            raw[raw_len++] = c;
-            digits[digit_count++] = (wchar_t)(L'0' + d);
-            i++;
+            if (c == L'\r' || c == L'\n' || c == L'\t') c = L' ';
+            normalized[i] = c;
         }
-        if (!digit_count) {
-            i++;
+        normalized[n] = 0;
+    }
+    for (i = 0; i < len; i++) if (text[i] == L'\n') total_lines++;
+
+    /* Строго: возвращаем только число, которое начинается сразу после
+       маркера # (допускаются пробел/табуляция). HP, уровень, деньги и любые
+       другие числа без # в результат не попадают никогда. */
+    for (i = 0; i < len; i++) {
+        wchar_t digits[64];
+        int raw[64];
+        int digit_count = 0;
+        int p;
+        int start;
+        int end;
+        int line_no = 0;
+        int line_start;
+        int line_end;
+        int line_len;
+        int line_static;
+        int service_number;
+        int score;
+        int gap_used = 0;
+        int j;
+        wchar_t line_text[192];
+        wchar_t after = 0;
+
+        if (!is_static_marker(text[i])) continue;
+        p = i + 1;
+        while (p < len && (text[p] == L' ' || text[p] == L'\t')) p++;
+        start = p;
+
+        while (p < len && digit_count < 16) {
+            int d = marker_digit(text[p]);
+            if (d >= 0) {
+                raw[digit_count] = d;
+                digits[digit_count++] = (wchar_t)(L'0' + d);
+                p++;
+                continue;
+            }
+            /* OCR иногда разбивает статик на группы: «#12 345». Склеиваем
+               только тысячи вида 1–3 цифры + ровно 3 цифры, а не любые
+               соседние числа вроде «#123 HP 456». */
+            if (!gap_used && (text[p] == L' ' || text[p] == L'\t') && digit_count >= 1 && digit_count <= 3) {
+                int q = p;
+                int group = 0;
+                while (q < len && (text[q] == L' ' || text[q] == L'\t')) q++;
+                while (q < len && marker_digit(text[q]) >= 0 && group < 4) {
+                    group++;
+                    q++;
+                }
+                if (group == 3 && (q >= len || marker_digit(text[q]) < 0)) {
+                    p = q - 3;
+                    gap_used = 1;
+                    continue;
+                }
+            }
+            break;
+        }
+        if (digit_count < 3 || digit_count > 12) continue;
+        end = p;
+        if (p < len) after = text[p];
+        if ((after >= L'A' && after <= L'Z') || (after >= L'a' && after <= L'z') || after == L'_') {
             continue;
         }
-        end = i;
-        if (start > 0) before = text[start - 1];
-        if (end < len) after = text[end];
-        if ((before >= L'A' && before <= L'Z') || (before >= L'a' && before <= L'z') || before == L'_') adjacent_letters = 1;
-        if ((after >= L'A' && after <= L'Z') || (after >= L'a' && after <= L'z') || after == L'_') adjacent_letters = 1;
 
-        context_start = start - 36;
-        if (context_start < 0) context_start = 0;
-        context_end = end + 12;
-        if (context_end > len) context_end = len;
-        for (j = 0; j < start; j++) if (text[j] == L'\n') line_no++;
-        line_bonus = 10 - line_no * 3;
-        if (line_bonus < -8) line_bonus = -8;
-        line_start = start;
+        line_start = i;
         while (line_start > 0 && text[line_start - 1] != L'\n' && text[line_start - 1] != L'\r') line_start--;
         line_end = end;
         while (line_end < len && text[line_end] != L'\n' && text[line_end] != L'\r') line_end++;
         line_len = line_end - line_start;
-        if (line_len > 159) line_len = 159;
+        if (line_len > 191) line_len = 191;
         if (line_len > 0) wmemcpy(line_text, text + line_start, (size_t)line_len);
-        line_text[line_len > 0 ? line_len : 0] = 0;
-        if (contains_wide_ci(line_text, L"hp") || contains_wide_ci(line_text, L"arm")
-            || contains_wide_ci(line_text, L"frac") || contains_wide_ci(line_text, L"fam")
-            || contains_wide_ci(line_text, L"vc:") || contains_wide_ci(line_text, L"xp")
-            || contains_wide_ci(line_text, L"уров")) {
-            service_number = 1;
-        }
+        line_text[line_len] = 0;
+        for (j = 0; j < i; j++) if (text[j] == L'\n') line_no++;
+        line_static = line_has_any(line_text, (const wchar_t *[]){L"static", L"статик", L"стат", L" id", L"ид"}, 5);
+        service_number = line_has_any(line_text, service_words,
+            (int)(sizeof(service_words) / sizeof(service_words[0]))) && !line_static;
+
+        score = 100 + digit_count * 2;
+        if (start == i + 1) score += 6; /* # без пробела */
+        if (digit_count >= 4 && digit_count <= 7) score += 8;
+        if (digit_count > 8) score -= (digit_count - 8) * 7;
+        if (line_static) score += 42;
+        if (hint_w && contains_wide_ci(line_text, hint_w)) score += 18;
+        if (service_number) score -= 48;
+        /* Кадр и так центрирован на цели: при нескольких # в рамке
+           предпочитаем строку ближе к середине распознанного блока. */
         {
-            wchar_t context[128];
-            int cn = context_end - context_start;
-            if (cn > 120) cn = 120;
-            wmemcpy(context, text + context_start, (size_t)cn);
-            context[cn] = 0;
-            score = 46 + digit_count * 4 + line_bonus;
-            if (digit_count > 8) score -= (digit_count - 8) * 8;
-            if (digit_count <= 2) score -= 42;
-            if (service_number) score -= 62;
-            if (before == L'#') score += 16;
-            if (adjacent_letters) score -= 24;
-            if (contains_wide_ci(context, L"static") || contains_wide_ci(context, L"статик")
-                || contains_wide_ci(context, L"стат") || contains_wide_ci(context, L" id")
-                || contains_wide_ci(context, L"ид")) {
-                score += 34;
-            }
-            if (hint_w && contains_wide_ci(context, hint_w)) score += 40;
-            if (digit_count >= 2 && digit_count <= 7) score += 8;
-            for (j = 0; j < digit_count; j++) {
-                if (raw[j] < L'0' || raw[j] > L'9') score -= 3;
-            }
-            if (score > best_score) {
-                best_score = score;
-                memcpy(best, digits, (size_t)digit_count * sizeof(wchar_t));
-                best[digit_count] = 0;
-                best_len = digit_count;
-            }
+            int center2 = total_lines - 1;
+            int distance = line_no * 2 - center2;
+            if (distance < 0) distance = -distance;
+            score += 12 - distance * 3;
         }
+        if (score > best_score) {
+            best_score = score;
+            memcpy(best, digits, (size_t)digit_count * sizeof(wchar_t));
+            best[digit_count] = 0;
+            best_len = digit_count;
+            best_conf = score;
+        }
+        i = p > i ? p - 1 : i;
     }
     free(hint_w);
-    if (best_len < 3 || best_score < 50) return 0;
-    best_conf = best_score;
+    if (best_len < 3) return 0;
     if (best_conf > 98) best_conf = 98;
     if (best_conf < 35) best_conf = 35;
     {
         char *u = wide_to_utf8(best);
+        if (!u) return 0;
         strncpy(out, u, (size_t)out_cap - 1);
         out[out_cap - 1] = 0;
         free(u);

@@ -8,31 +8,47 @@
 #define REPORT_ZONE_REPORT 2
 #define REPORT_ZONE_COUNT 3
 
+#define DRAG_NONE 0
+#define DRAG_MOVE 1
+#define DRAG_LEFT 2
+#define DRAG_RIGHT 3
+#define DRAG_TOP 4
+#define DRAG_BOTTOM 5
+#define DRAG_TOPLEFT 6
+#define DRAG_TOPRIGHT 7
+#define DRAG_BOTTOMLEFT 8
+#define DRAG_BOTTOMRIGHT 9
+
 typedef struct {
     RECT rc;
     int zone;
     int bind_index;
     int visible;
+    int custom;
+    int custom_x;
+    int custom_y;
+    int custom_w;
+    int custom_h;
     wchar_t name[160];
-    wchar_t trigger[80];
 } ReportButton;
 
-static HWND g_panels[REPORT_ZONE_COUNT];
-static RECT g_panelRects[REPORT_ZONE_COUNT];
-static int g_panelHasButtons[REPORT_ZONE_COUNT];
-static ReportButton g_buttons[REPORT_MAX_BUTTONS];
-static int g_buttonCount;
+static HWND g_overlay;
 static int g_classReady;
 static int g_visible;
-static int g_hoverZone = -1;
+static int g_editMode;
 static int g_hoverIndex = -1;
-static int g_pressedZone = -1;
 static int g_pressedIndex = -1;
+static int g_selectedIndex = -1;
+static int g_dragMode = DRAG_NONE;
+static POINT g_dragStart;
+static RECT g_dragStartRect;
+static ReportButton g_buttons[REPORT_MAX_BUTTONS];
+static int g_buttonCount;
+static RECT g_gameRect;
 static HFONT g_font;
 static HFONT g_boldFont;
-static HFONT g_titleFont;
 static int g_fontPixel;
-static RECT g_lastGameRect;
+static int g_trackingMouse;
 
 static int clamp_int(int v, int lo, int hi) {
     if (v < lo) return lo;
@@ -77,8 +93,9 @@ static int category_zone(const char *category) {
 
 static int report_button_wanted(const Bind *b) {
     if (!b->enabled || !b->show_in_reports) return 0;
-    if (b->type == ACTION_KEYS) return 0;
-    if (b->context == 2 || b->context == 3) return 0;
+    /* В обращениях остаются кнопки быстрых ответов и команд. Админские
+       сокращения и дописки работают только в чате. */
+    if (b->type != ACTION_TEXT && b->type != ACTION_COMMAND) return 0;
     if (!b->value || !*b->value) return 0;
     return 1;
 }
@@ -91,32 +108,24 @@ static void add_button(int zone, int bind_index, const Bind *b) {
     button->zone = zone;
     button->bind_index = bind_index;
     button->visible = 1;
-    {
-        wchar_t *name = utf8_to_wide(b->name ? b->name : "Ответ");
-        wcsncpy(button->name, name, 159);
-        button->name[159] = 0;
-        free(name);
-    }
-    if (b->trigger_count > 0 && b->triggers[0]) {
-        wchar_t *trigger = utf8_to_wide(b->triggers[0]);
-        wcsncpy(button->trigger, trigger, 79);
-        button->trigger[79] = 0;
-        free(trigger);
-    }
+    button->custom = b->report_custom && b->report_w >= 40 && b->report_h >= 20;
+    button->custom_x = b->report_x;
+    button->custom_y = b->report_y;
+    button->custom_w = b->report_w;
+    button->custom_h = b->report_h;
+    config_bind_short_title(b, button->name, 160);
 }
 
 static void clear_fonts(void) {
     if (g_font) DeleteObject(g_font);
     if (g_boldFont) DeleteObject(g_boldFont);
-    if (g_titleFont) DeleteObject(g_titleFont);
     g_font = NULL;
     g_boldFont = NULL;
-    g_titleFont = NULL;
 }
 
 static void ensure_fonts(int pixel) {
     if (pixel < 13) pixel = 13;
-    if (pixel > 26) pixel = 26;
+    if (pixel > 30) pixel = 30;
     if (g_font && g_fontPixel == pixel) return;
     clear_fonts();
     g_fontPixel = pixel;
@@ -124,50 +133,83 @@ static void ensure_fonts(int pixel) {
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     g_boldFont = CreateFontW(-pixel, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    g_titleFont = CreateFontW(-(pixel - 2), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 }
 
-static int zone_button_count(int zone) {
-    int i, count = 0;
-    for (i = 0; i < g_buttonCount; i++) if (g_buttons[i].zone == zone) count++;
+static int scale_y(void) {
+    int ch = g_gameRect.bottom - g_gameRect.top;
+    int sy = ch * g_config.report.scale / 100;
+    if (sy < 320) sy = 320;
+    return sy;
+}
+
+static RECT custom_to_screen(const ReportButton *button) {
+    RECT rc;
+    int sy = scale_y();
+    rc.left = g_gameRect.left + button->custom_x * sy / 1080;
+    rc.top = g_gameRect.top + button->custom_y * sy / 1080;
+    rc.right = rc.left + button->custom_w * sy / 1080;
+    rc.bottom = rc.top + button->custom_h * sy / 1080;
+    if (rc.right - rc.left < 70) rc.right = rc.left + 70;
+    if (rc.bottom - rc.top < 26) rc.bottom = rc.top + 26;
+    return rc;
+}
+
+static void screen_to_custom(const RECT *screen, int *x, int *y, int *w, int *h) {
+    int sy = scale_y();
+    if (sy < 1) sy = 1;
+    *x = (screen->left - g_gameRect.left) * 1080 / sy;
+    *y = (screen->top - g_gameRect.top) * 1080 / sy;
+    *w = (screen->right - screen->left) * 1080 / sy;
+    *h = (screen->bottom - screen->top) * 1080 / sy;
+    if (*w < 80) *w = 80;
+    if (*h < 30) *h = 30;
+    if (*w > 1600) *w = 1600;
+    if (*h > 400) *h = 400;
+}
+
+static int zone_auto_count(int zone) {
+    int i;
+    int count = 0;
+    for (i = 0; i < g_buttonCount; i++) {
+        if (g_buttons[i].zone == zone && !g_buttons[i].custom) count++;
+    }
     return count;
 }
 
-static void set_panel_rect(int zone, int x, int y, int w, int h) {
-    g_panelRects[zone].left = x;
-    g_panelRects[zone].top = y;
-    g_panelRects[zone].right = x + w;
-    g_panelRects[zone].bottom = y + h;
+static int zone_bottom(int zone, int fallback) {
+    int i;
+    int bottom = fallback;
+    for (i = 0; i < g_buttonCount; i++) {
+        if (g_buttons[i].zone == zone && g_buttons[i].visible && g_buttons[i].rc.bottom > bottom) {
+            bottom = g_buttons[i].rc.bottom;
+        }
+    }
+    return bottom;
 }
 
-static void layout_zone(int zone, int start_x, int start_y, int button_w, int button_h, int gap,
-    int header_h, int columns, int max_bottom) {
-    int i, row = 0, col = 0;
-    int rows, width, height, shown = 0;
-    int count = zone_button_count(zone);
-    if (count <= 0) {
-        g_panelHasButtons[zone] = 0;
-        return;
-    }
+static void layout_auto_zone(int zone, int start_x, int start_y, int button_w,
+    int button_h, int gap, int columns, int max_bottom) {
+    int i;
+    int row = 0;
+    int col = 0;
+    int rows;
+    int shown = 0;
+    int count = zone_auto_count(zone);
+    if (count <= 0) return;
     if (columns < 1) columns = 1;
     rows = (count + columns - 1) / columns;
-    if (max_bottom > start_y + header_h + button_h) {
-        int fit_rows = (max_bottom - start_y - header_h - 14 + gap) / (button_h + gap);
+    if (max_bottom > start_y + button_h) {
+        int fit_rows = (max_bottom - start_y - 8 + gap) / (button_h + gap);
         if (fit_rows < 1) fit_rows = 1;
         if (rows > fit_rows) rows = fit_rows;
     }
-    width = columns * button_w + (columns - 1) * gap + 16;
-    height = header_h + rows * button_h + (rows - 1) * gap + 14;
-    set_panel_rect(zone, start_x, start_y, width, height);
-    g_panelHasButtons[zone] = 1;
     for (i = 0; i < g_buttonCount; i++) {
         ReportButton *b = &g_buttons[i];
-        if (b->zone != zone) continue;
+        if (b->zone != zone || b->custom) continue;
         b->visible = 0;
         if (shown >= columns * rows) continue;
-        b->rc.left = start_x + 8 + col * (button_w + gap);
-        b->rc.top = start_y + header_h + row * (button_h + gap);
+        b->rc.left = start_x + col * (button_w + gap);
+        b->rc.top = start_y + row * (button_h + gap);
         b->rc.right = b->rc.left + button_w;
         b->rc.bottom = b->rc.top + button_h;
         b->visible = 1;
@@ -181,82 +223,59 @@ static void layout_zone(int zone, int start_x, int start_y, int button_w, int bu
 }
 
 static void build_layout(void) {
-    HWND game = input_game_window();
-    RECT client;
-    POINT origin = {0, 0};
-    int cw, ch, scale_y, font_pixel;
     int i;
-    int char_bottom;
-    if (!game || !IsWindow(game) || !GetClientRect(game, &client)) return;
-    ClientToScreen(game, &origin);
-    cw = client.right - client.left;
-    ch = client.bottom - client.top;
-    if (cw < 320 || ch < 240) return;
+    int sy = scale_y();
+    int button_h = clamp_int(42 * sy / 1080, 32, 68);
+    int gap = clamp_int(8 * sy / 1080, 4, 16);
+    int button_w = clamp_int(218 * sy / 1080, 160, 320);
+    int menu_x = g_gameRect.left + 202 * sy / 1080;
+    int char_y = g_gameRect.top + 96 * sy / 1080;
+    int task_y = g_gameRect.top + 198 * sy / 1080;
+    int report_y = g_gameRect.top + 316 * sy / 1080;
+    int bottom = g_gameRect.bottom - 8;
+    int char_count;
+    int task_count;
+    int report_count;
+    int y;
+
+    ensure_fonts(clamp_int(17 * sy / 1080, 13, 30));
     g_buttonCount = 0;
-    g_panelHasButtons[0] = g_panelHasButtons[1] = g_panelHasButtons[2] = 0;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
         if (!report_button_wanted(b)) continue;
         add_button(category_zone(b->category), i, b);
     }
-    /* Меню «4» на скриншотах 1920x1080: «Персонаж» y≈94,
-       «Задания» y≈197, «Обращение» y≈296; правый край меню x≈190.
-       Масштабируем по высоте, как игровой HUD, поэтому на широких
-       мониторах панели не уезжают к центру экрана. */
-    scale_y = ch * g_config.report.scale / 100;
-    font_pixel = clamp_int((17 * scale_y) / 1080, 13, 28);
-    ensure_fonts(font_pixel);
-    {
-        int button_h = clamp_int((42 * scale_y) / 1080, 34, 60);
-        int gap = clamp_int((6 * scale_y) / 1080, 4, 12);
-        int header = clamp_int((30 * scale_y) / 1080, 26, 42);
-        int button_w = clamp_int((204 * scale_y) / 1080, 168, 286);
-        int menu_x = origin.x + (202 * scale_y) / 1080;
-        int char_y = origin.y + (66 * scale_y) / 1080;
-        int task_y = origin.y + (168 * scale_y) / 1080;
-        int report_y = origin.y + (268 * scale_y) / 1080;
-        int bottom = origin.y + ch - 8;
-        int char_count = zone_button_count(REPORT_ZONE_CHARACTER);
-        int task_count = zone_button_count(REPORT_ZONE_TASK);
-        int report_count = zone_button_count(REPORT_ZONE_REPORT);
-        int char_columns = char_count > 1 ? 2 : 1;
-        int task_columns = task_count > 1 ? 2 : 1;
-        int report_columns = report_count > 12 ? 3 : (report_count > 4 ? 2 : 1);
-        if (menu_x + button_w + 16 > origin.x + cw - 8) {
-            button_w = (origin.x + cw - 8 - menu_x) - 16;
-            if (button_w < 120) button_w = 120;
-        }
-        layout_zone(REPORT_ZONE_CHARACTER, menu_x, char_y, button_w, button_h, gap, header,
-            char_columns, bottom);
-        char_bottom = g_panelHasButtons[REPORT_ZONE_CHARACTER]
-            ? g_panelRects[REPORT_ZONE_CHARACTER].bottom : char_y;
-        if (task_y < char_bottom + 8) task_y = char_bottom + 8;
-        layout_zone(REPORT_ZONE_TASK, menu_x, task_y, button_w, button_h, gap, header,
-            task_columns, bottom);
-        if (g_panelHasButtons[REPORT_ZONE_TASK] && report_y < g_panelRects[REPORT_ZONE_TASK].bottom + 8) {
-            report_y = g_panelRects[REPORT_ZONE_TASK].bottom + 8;
-        }
-        layout_zone(REPORT_ZONE_REPORT, menu_x, report_y, button_w, button_h, gap,
-            header + 18, report_columns, bottom);
-        for (i = 0; i < REPORT_ZONE_COUNT; i++) {
-            if (!g_panels[i] || !IsWindow(g_panels[i])) continue;
-            if (g_panelHasButtons[i]) {
-                SetWindowPos(g_panels[i], HWND_TOPMOST,
-                    g_panelRects[i].left, g_panelRects[i].top,
-                    g_panelRects[i].right - g_panelRects[i].left,
-                    g_panelRects[i].bottom - g_panelRects[i].top,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            } else {
-                ShowWindow(g_panels[i], SW_HIDE);
-            }
-        }
+    for (i = 0; i < g_buttonCount; i++) {
+        if (!g_buttons[i].custom) continue;
+        g_buttons[i].rc = custom_to_screen(&g_buttons[i]);
+        g_buttons[i].visible = 1;
+    }
+
+    char_count = zone_auto_count(REPORT_ZONE_CHARACTER);
+    task_count = zone_auto_count(REPORT_ZONE_TASK);
+    report_count = zone_auto_count(REPORT_ZONE_REPORT);
+
+    layout_auto_zone(REPORT_ZONE_CHARACTER, menu_x, char_y, button_w, button_h, gap,
+        char_count > 1 ? 2 : 1, bottom);
+    y = zone_bottom(REPORT_ZONE_CHARACTER, char_y) + gap;
+    if (task_y < y) task_y = y;
+    layout_auto_zone(REPORT_ZONE_TASK, menu_x, task_y, button_w, button_h, gap,
+        task_count > 1 ? 2 : 1, bottom);
+    y = zone_bottom(REPORT_ZONE_TASK, task_y) + gap;
+    if (report_y < y) report_y = y;
+    layout_auto_zone(REPORT_ZONE_REPORT, menu_x, report_y, button_w, button_h, gap,
+        report_count > 12 ? 3 : (report_count > 4 ? 2 : 1), bottom);
+
+    if (menu_x + button_w + 16 > g_gameRect.right) {
+        button_w = g_gameRect.right - menu_x - 16;
+        if (button_w < 120) button_w = 120;
     }
 }
 
-static ReportButton *button_at(int zone, POINT screen_pt) {
+static ReportButton *button_at(POINT screen_pt) {
     int i;
-    for (i = 0; i < g_buttonCount; i++) {
-        if (g_buttons[i].zone != zone || !g_buttons[i].visible) continue;
+    for (i = g_buttonCount - 1; i >= 0; i--) {
+        if (!g_buttons[i].visible) continue;
         if (PtInRect(&g_buttons[i].rc, screen_pt)) return &g_buttons[i];
     }
     return NULL;
@@ -265,6 +284,79 @@ static ReportButton *button_at(int zone, POINT screen_pt) {
 static int button_index(ReportButton *button) {
     if (!button) return -1;
     return (int)(button - g_buttons);
+}
+
+static RECT button_local_rect(int index) {
+    RECT rc = g_buttons[index].rc;
+    rc.left -= g_gameRect.left;
+    rc.right -= g_gameRect.left;
+    rc.top -= g_gameRect.top;
+    rc.bottom -= g_gameRect.top;
+    return rc;
+}
+
+static RECT toolbar_rect(void) {
+    RECT rc;
+    int width = 760;
+    int height = 54;
+    int cx = (g_gameRect.left + g_gameRect.right) / 2;
+    rc.left = cx - width / 2;
+    rc.right = cx + width / 2;
+    rc.top = g_gameRect.top + 14;
+    rc.bottom = rc.top + height;
+    return rc;
+}
+
+static RECT toolbar_button_rect(int id) {
+    RECT bar = toolbar_rect();
+    RECT rc;
+    int top = bar.top + 9;
+    int bottom = bar.bottom - 9;
+    if (id == 1) {
+        rc.left = bar.right - 132;
+        rc.right = bar.right - 10;
+    } else if (id == 2) {
+        rc.left = bar.left + 10;
+        rc.right = bar.left + 140;
+    } else {
+        rc.left = bar.left + 150;
+        rc.right = bar.left + 280;
+    }
+    rc.top = top;
+    rc.bottom = bottom;
+    return rc;
+}
+
+static int toolbar_hit(POINT pt) {
+    int i;
+    if (!g_editMode) return 0;
+    for (i = 1; i <= 3; i++) {
+        RECT rc = toolbar_button_rect(i);
+        if (PtInRect(&rc, pt)) return i;
+    }
+    return 0;
+}
+
+static int drag_mode_at(const ReportButton *button, POINT pt) {
+    RECT rc;
+    int edge = 8;
+    int left, right, top, bottom;
+    if (!button) return DRAG_NONE;
+    rc = button->rc;
+    if (!PtInRect(&rc, pt)) return DRAG_NONE;
+    left = pt.x - rc.left <= edge;
+    right = rc.right - pt.x <= edge;
+    top = pt.y - rc.top <= edge;
+    bottom = rc.bottom - pt.y <= edge;
+    if (left && top) return DRAG_TOPLEFT;
+    if (right && top) return DRAG_TOPRIGHT;
+    if (left && bottom) return DRAG_BOTTOMLEFT;
+    if (right && bottom) return DRAG_BOTTOMRIGHT;
+    if (left) return DRAG_LEFT;
+    if (right) return DRAG_RIGHT;
+    if (top) return DRAG_TOP;
+    if (bottom) return DRAG_BOTTOM;
+    return DRAG_MOVE;
 }
 
 static void draw_round(HDC dc, const RECT *rc, COLORREF fill, COLORREF border, int radius) {
@@ -279,143 +371,340 @@ static void draw_round(HDC dc, const RECT *rc, COLORREF fill, COLORREF border, i
     DeleteObject(pen);
 }
 
-static void paint_panel(HWND hwnd, int zone) {
+static void draw_handle(HDC dc, int x, int y) {
+    RECT rc = {x - 3, y - 3, x + 4, y + 4};
+    HBRUSH brush = CreateSolidBrush(RGB(255, 255, 255));
+    FillRect(dc, &rc, brush);
+    DeleteObject(brush);
+}
+
+static void draw_button(HDC dc, int index) {
+    ReportButton *b = &g_buttons[index];
+    RECT rc = button_local_rect(index);
+    int hover = index == g_hoverIndex;
+    int selected = index == g_selectedIndex;
+    int pressed = index == g_pressedIndex;
+    COLORREF fill = pressed ? RGB(112, 24, 38) : (hover ? RGB(62, 24, 33) : RGB(23, 23, 29));
+    COLORREF border = selected ? RGB(255, 255, 255) : (hover ? RGB(255, 61, 85) : RGB(80, 40, 50));
+    if (g_editMode) fill = selected ? RGB(73, 28, 38) : RGB(27, 27, 34);
+    draw_round(dc, &rc, fill, border, 9);
+    {
+        RECT bar = {rc.left + 5, rc.top + 8, rc.left + 8, rc.bottom - 8};
+        HBRUSH accent = CreateSolidBrush(hover || selected ? RGB(255, 61, 85) : RGB(227, 38, 61));
+        FillRect(dc, &bar, accent);
+        DeleteObject(accent);
+    }
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, RGB(246, 241, 243));
+    SelectObject(dc, g_boldFont);
+    {
+        RECT name_rc = {rc.left + 15, rc.top + 2, rc.right - 8, g_editMode ? rc.top + 25 : rc.bottom - 2};
+        DrawTextW(dc, b->name, -1, &name_rc,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+    if (g_editMode) {
+        wchar_t size[64];
+        RECT size_rc = {rc.left + 15, rc.top + 24, rc.right - 8, rc.bottom - 2};
+        _snwprintf(size, 64, L"%d × %d", rc.right - rc.left, rc.bottom - rc.top);
+        SetTextColor(dc, RGB(193, 156, 166));
+        SelectObject(dc, g_font);
+        DrawTextW(dc, size, -1, &size_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        draw_handle(dc, rc.left, rc.top);
+        draw_handle(dc, rc.right - 1, rc.top);
+        draw_handle(dc, rc.left, rc.bottom - 1);
+        draw_handle(dc, rc.right - 1, rc.bottom - 1);
+    }
+}
+
+static void paint_toolbar(HDC dc) {
+    RECT bar = toolbar_rect();
+    RECT local = bar;
+    int i;
+    local.left -= g_gameRect.left;
+    local.right -= g_gameRect.left;
+    local.top -= g_gameRect.top;
+    local.bottom -= g_gameRect.top;
+    draw_round(dc, &local, RGB(16, 16, 21), RGB(116, 39, 52), 12);
+    SetBkMode(dc, TRANSPARENT);
+    SelectObject(dc, g_boldFont);
+    SetTextColor(dc, RGB(246, 236, 239));
+    for (i = 1; i <= 3; i++) {
+        RECT rc = toolbar_button_rect(i);
+        const wchar_t *text = i == 1 ? L"Готово" : (i == 2 ? L"Сбросить" : L"Текст");
+        rc.left -= g_gameRect.left;
+        rc.right -= g_gameRect.left;
+        rc.top -= g_gameRect.top;
+        rc.bottom -= g_gameRect.top;
+        draw_round(dc, &rc, i == 1 ? RGB(227, 38, 61) : RGB(40, 35, 43),
+            i == 1 ? RGB(255, 61, 85) : RGB(83, 53, 64), 7);
+        SetTextColor(dc, RGB(255, 255, 255));
+        SelectObject(dc, g_font);
+        DrawTextW(dc, text, -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+    {
+        RECT hint = {local.left + 296, local.top + 4, local.right - 142, local.bottom - 4};
+        SetTextColor(dc, RGB(182, 156, 166));
+        SelectObject(dc, g_font);
+        DrawTextW(dc, L"Тяните · край — размер · 2×клик — текст",
+            -1, &hint, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+}
+
+static void paint_overlay(HWND hwnd) {
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(hwnd, &ps);
     RECT client;
     HBRUSH transparent;
-    RECT panel;
     int i;
-    const wchar_t *title = zone == REPORT_ZONE_CHARACTER ? L"ПЕРСОНАЖ"
-        : (zone == REPORT_ZONE_TASK ? L"ЗАДАНИЯ" : L"ОБРАЩЕНИЕ · ОТВЕТЫ");
     GetClientRect(hwnd, &client);
     transparent = CreateSolidBrush(RGB(255, 0, 255));
     FillRect(dc, &client, transparent);
     DeleteObject(transparent);
-    panel = client;
-    draw_round(dc, &panel, RGB(15, 15, 20), RGB(66, 30, 39), 12);
-    {
-        RECT top = {panel.left + 1, panel.top + 1, panel.right - 1, panel.top + 5};
-        HBRUSH accent = CreateSolidBrush(RGB(227, 38, 61));
-        FillRect(dc, &top, accent);
-        DeleteObject(accent);
-    }
-    SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, RGB(255, 104, 122));
-    SelectObject(dc, g_titleFont);
-    {
-        RECT title_rc = {12, 7, client.right - 12, 27};
-        DrawTextW(dc, title, -1, &title_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
-    if (zone == REPORT_ZONE_REPORT && g_config.report.show_hints) {
-        RECT hint_rc = {12, 25, client.right - 12, 40};
-        SetTextColor(dc, RGB(160, 145, 152));
-        SelectObject(dc, g_font);
-        DrawTextW(dc, L"Нажатие вставит ответ в выбранное поле игры", -1, &hint_rc,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    }
     for (i = 0; i < g_buttonCount; i++) {
-        ReportButton *b = &g_buttons[i];
-        RECT rc;
-        int hover, pressed;
-        if (b->zone != zone || !b->visible) continue;
-        rc = b->rc;
-        rc.left -= g_panelRects[zone].left;
-        rc.right -= g_panelRects[zone].left;
-        rc.top -= g_panelRects[zone].top;
-        rc.bottom -= g_panelRects[zone].top;
-        hover = g_hoverZone == zone && g_hoverIndex == i;
-        pressed = g_pressedZone == zone && g_pressedIndex == i;
-        draw_round(dc, &rc, pressed ? RGB(105, 21, 34) : (hover ? RGB(62, 24, 33) : RGB(28, 28, 35)),
-            hover ? RGB(255, 61, 85) : RGB(55, 44, 52), 8);
-        {
-            RECT bar = {rc.left + 4, rc.top + 8, rc.left + 7, rc.bottom - 8};
-            HBRUSH accent = CreateSolidBrush(hover ? RGB(255, 61, 85) : RGB(227, 38, 61));
-            FillRect(dc, &bar, accent);
-            DeleteObject(accent);
-        }
-        {
-            RECT name_rc = {rc.left + 13, rc.top + 3, rc.right - 7, b->trigger[0] ? rc.top + 23 : rc.bottom - 3};
-            SetTextColor(dc, RGB(244, 240, 242));
-            SelectObject(dc, g_boldFont);
-            DrawTextW(dc, b->name, -1, &name_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        }
-        if (b->trigger[0]) {
-            RECT trigger_rc = {rc.left + 13, rc.top + 22, rc.right - 7, rc.bottom - 2};
-            SetTextColor(dc, RGB(190, 150, 161));
-            SelectObject(dc, g_font);
-            DrawTextW(dc, b->trigger, -1, &trigger_rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        }
+        if (g_buttons[i].visible) draw_button(dc, i);
     }
+    if (g_editMode) paint_toolbar(dc);
     EndPaint(hwnd, &ps);
 }
 
+static void commit_button_layout(int index) {
+    Bind *b;
+    if (index < 0 || index >= g_buttonCount) return;
+    b = config_bind_at(g_buttons[index].bind_index);
+    if (!b) return;
+    screen_to_custom(&g_buttons[index].rc, &b->report_x, &b->report_y, &b->report_w, &b->report_h);
+    b->report_custom = 1;
+    g_buttons[index].custom = 1;
+    g_buttons[index].custom_x = b->report_x;
+    g_buttons[index].custom_y = b->report_y;
+    g_buttons[index].custom_w = b->report_w;
+    g_buttons[index].custom_h = b->report_h;
+    config_save();
+}
+
+static void capture_auto_layout(void) {
+    int i;
+    for (i = 0; i < g_buttonCount; i++) {
+        ReportButton *button = &g_buttons[i];
+        Bind *b = config_bind_at(button->bind_index);
+        if (!b) continue;
+        if (!button->visible || button->rc.right <= button->rc.left || button->rc.bottom <= button->rc.top) {
+            int offset = i * 18;
+            button->rc.left = g_gameRect.left + 60 + offset;
+            button->rc.top = g_gameRect.top + 80 + offset;
+            button->rc.right = button->rc.left + 220;
+            button->rc.bottom = button->rc.top + 46;
+            button->visible = 1;
+        }
+        screen_to_custom(&button->rc, &b->report_x, &b->report_y, &b->report_w, &b->report_h);
+        b->report_custom = 1;
+        button->custom = 1;
+        button->custom_x = b->report_x;
+        button->custom_y = b->report_y;
+        button->custom_w = b->report_w;
+        button->custom_h = b->report_h;
+    }
+    config_save();
+}
+
+static void open_bind_from_overlay(int index) {
+    if (index < 0 || index >= g_buttonCount) return;
+    index = g_buttons[index].bind_index;
+    report_overlay_edit_mode(0);
+    ui_edit_bind(index);
+}
+
 static LRESULT CALLBACK report_overlay_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
-    int zone = (int)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
     (void)lparam;
     switch (msg) {
         case WM_MOUSEACTIVATE:
             return MA_NOACTIVATE;
         case WM_NCHITTEST: {
             POINT pt;
+            if (g_editMode) return HTCLIENT;
             GetCursorPos(&pt);
-            return button_at(zone, pt) ? HTCLIENT : HTTRANSPARENT;
+            return button_at(pt) ? HTCLIENT : HTTRANSPARENT;
         }
         case WM_ERASEBKGND:
             return 1;
         case WM_PAINT:
-            paint_panel(hwnd, zone);
+            paint_overlay(hwnd);
+            return 0;
+        case WM_MOUSELEAVE:
+            g_trackingMouse = 0;
+            g_hoverIndex = -1;
+            InvalidateRect(hwnd, NULL, FALSE);
             return 0;
         case WM_MOUSEMOVE: {
             POINT pt;
-            ReportButton *button;
-            int index;
             GetCursorPos(&pt);
-            button = button_at(zone, pt);
-            index = button_index(button);
-            if (g_hoverZone != zone || g_hoverIndex != index) {
-                g_hoverZone = zone;
-                g_hoverIndex = index;
+            if (g_editMode && g_dragMode != DRAG_NONE && g_selectedIndex >= 0) {
+                ReportButton *button = &g_buttons[g_selectedIndex];
+                RECT rc = g_dragStartRect;
+                int dx = pt.x - g_dragStart.x;
+                int dy = pt.y - g_dragStart.y;
+                int min_w = 80;
+                int min_h = 30;
+                if (g_dragMode == DRAG_MOVE) {
+                    OffsetRect(&rc, dx, dy);
+                    if (rc.left < g_gameRect.left) OffsetRect(&rc, g_gameRect.left - rc.left, 0);
+                    if (rc.top < g_gameRect.top) OffsetRect(&rc, 0, g_gameRect.top - rc.top);
+                    if (rc.right > g_gameRect.right) OffsetRect(&rc, g_gameRect.right - rc.right, 0);
+                    if (rc.bottom > g_gameRect.bottom) OffsetRect(&rc, 0, g_gameRect.bottom - rc.bottom);
+                } else {
+                    if (g_dragMode == DRAG_LEFT || g_dragMode == DRAG_TOPLEFT || g_dragMode == DRAG_BOTTOMLEFT) {
+                        rc.left += dx;
+                        if (rc.left > rc.right - min_w) rc.left = rc.right - min_w;
+                        if (rc.left < g_gameRect.left) rc.left = g_gameRect.left;
+                    }
+                    if (g_dragMode == DRAG_RIGHT || g_dragMode == DRAG_TOPRIGHT || g_dragMode == DRAG_BOTTOMRIGHT) {
+                        rc.right += dx;
+                        if (rc.right < rc.left + min_w) rc.right = rc.left + min_w;
+                        if (rc.right > g_gameRect.right) rc.right = g_gameRect.right;
+                    }
+                    if (g_dragMode == DRAG_TOP || g_dragMode == DRAG_TOPLEFT || g_dragMode == DRAG_TOPRIGHT) {
+                        rc.top += dy;
+                        if (rc.top > rc.bottom - min_h) rc.top = rc.bottom - min_h;
+                        if (rc.top < g_gameRect.top) rc.top = g_gameRect.top;
+                    }
+                    if (g_dragMode == DRAG_BOTTOM || g_dragMode == DRAG_BOTTOMLEFT || g_dragMode == DRAG_BOTTOMRIGHT) {
+                        rc.bottom += dy;
+                        if (rc.bottom < rc.top + min_h) rc.bottom = rc.top + min_h;
+                        if (rc.bottom > g_gameRect.bottom) rc.bottom = g_gameRect.bottom;
+                    }
+                }
+                button->rc = rc;
                 InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            if (!g_editMode) {
+                ReportButton *button = button_at(pt);
+                int index = button_index(button);
+                if (g_hoverIndex != index) {
+                    g_hoverIndex = index;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+            } else {
+                ReportButton *button = button_at(pt);
+                int index = button_index(button);
+                if (g_hoverIndex != index) {
+                    g_hoverIndex = index;
+                    InvalidateRect(hwnd, NULL, FALSE);
+                }
+            }
+            if (!g_trackingMouse) {
+                TRACKMOUSEEVENT tme;
+                memset(&tme, 0, sizeof(tme));
+                tme.cbSize = sizeof(tme);
+                tme.dwFlags = TME_LEAVE;
+                tme.hwndTrack = hwnd;
+                TrackMouseEvent(&tme);
+                g_trackingMouse = 1;
             }
             return 0;
+        }
+        case WM_SETCURSOR: {
+            POINT pt;
+            ReportButton *button;
+            int mode;
+            if (!g_editMode) break;
+            GetCursorPos(&pt);
+            button = button_at(pt);
+            mode = drag_mode_at(button, pt);
+            if (mode == DRAG_TOPLEFT || mode == DRAG_BOTTOMRIGHT) SetCursor(LoadCursor(NULL, IDC_SIZENWSE));
+            else if (mode == DRAG_TOPRIGHT || mode == DRAG_BOTTOMLEFT) SetCursor(LoadCursor(NULL, IDC_SIZENESW));
+            else if (mode == DRAG_LEFT || mode == DRAG_RIGHT) SetCursor(LoadCursor(NULL, IDC_SIZEWE));
+            else if (mode == DRAG_TOP || mode == DRAG_BOTTOM) SetCursor(LoadCursor(NULL, IDC_SIZENS));
+            else if (mode == DRAG_MOVE) SetCursor(LoadCursor(NULL, IDC_SIZEALL));
+            else SetCursor(LoadCursor(NULL, IDC_ARROW));
+            return TRUE;
         }
         case WM_LBUTTONDOWN: {
             POINT pt;
             ReportButton *button;
             GetCursorPos(&pt);
-            button = button_at(zone, pt);
+            if (g_editMode) {
+                int tool = toolbar_hit(pt);
+                if (tool == 1) {
+                    report_overlay_edit_mode(0);
+                    return 0;
+                }
+                if (tool == 2) {
+                    report_overlay_reset_layout();
+                    return 0;
+                }
+                if (tool == 3) {
+                    if (g_selectedIndex >= 0) open_bind_from_overlay(g_selectedIndex);
+                    return 0;
+                }
+                button = button_at(pt);
+                if (button) {
+                    int index = button_index(button);
+                    g_selectedIndex = index;
+                    g_dragMode = drag_mode_at(button, pt);
+                    g_dragStart = pt;
+                    g_dragStartRect = button->rc;
+                    SetCapture(hwnd);
+                } else {
+                    g_selectedIndex = -1;
+                    g_dragMode = DRAG_NONE;
+                }
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            button = button_at(pt);
             if (button) {
-                g_pressedZone = zone;
                 g_pressedIndex = button_index(button);
+                SetCapture(hwnd);
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
         }
         case WM_LBUTTONUP: {
             POINT pt;
-            ReportButton *button;
-            int should_execute = 0;
-            int bind_index = -1;
             GetCursorPos(&pt);
-            button = button_at(zone, pt);
-            if (button && g_pressedZone == zone && g_pressedIndex == button_index(button)) {
-                should_execute = 1;
-                bind_index = button->bind_index;
+            if (g_editMode) {
+                if (g_dragMode != DRAG_NONE && g_selectedIndex >= 0) {
+                    commit_button_layout(g_selectedIndex);
+                }
+                g_dragMode = DRAG_NONE;
+                ReleaseCapture();
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
             }
-            g_pressedZone = -1;
+            if (g_pressedIndex >= 0 && g_pressedIndex < g_buttonCount) {
+                ReportButton *button = &g_buttons[g_pressedIndex];
+                if (button->visible && PtInRect(&button->rc, pt)) {
+                    input_execute_report_bind(button->bind_index);
+                }
+            }
             g_pressedIndex = -1;
+            ReleaseCapture();
             InvalidateRect(hwnd, NULL, FALSE);
-            if (should_execute && bind_index >= 0) input_execute_report_bind(bind_index);
             return 0;
         }
+        case WM_LBUTTONDBLCLK: {
+            POINT pt;
+            ReportButton *button;
+            if (!g_editMode) return 0;
+            GetCursorPos(&pt);
+            button = button_at(pt);
+            if (button) {
+                g_selectedIndex = button_index(button);
+                open_bind_from_overlay(g_selectedIndex);
+            }
+            return 0;
+        }
+        case WM_RBUTTONUP:
+            if (g_editMode) report_overlay_edit_mode(0);
+            return 0;
         default:
             break;
     }
     return DefWindowProcW(hwnd, msg, wparam, lparam);
 }
 
-static void ensure_window(int zone) {
+static void ensure_window(void) {
     if (!g_classReady) {
         WNDCLASSW wc;
         memset(&wc, 0, sizeof(wc));
@@ -426,32 +715,30 @@ static void ensure_window(int zone) {
         RegisterClassW(&wc);
         g_classReady = 1;
     }
-    if (g_panels[zone] && IsWindow(g_panels[zone])) return;
-    g_panels[zone] = CreateWindowExW(
+    if (g_overlay && IsWindow(g_overlay)) return;
+    g_overlay = CreateWindowExW(
         WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
         REPORT_OVERLAY_CLASS, L"", WS_POPUP, 0, 0, 10, 10, NULL, NULL, g_hInst, NULL);
-    if (g_panels[zone]) {
-        SetWindowLongPtrW(g_panels[zone], GWLP_USERDATA, (LONG_PTR)zone);
-        SetLayeredWindowAttributes(g_panels[zone], RGB(255, 0, 255),
+    if (g_overlay) {
+        SetLayeredWindowAttributes(g_overlay, RGB(255, 0, 255),
             (BYTE)g_config.report.opacity, LWA_COLORKEY | LWA_ALPHA);
+        /* Кнопки не должны попадать в OCR-кадр Static ID. */
+        SetWindowDisplayAffinity(g_overlay, 0x00000011 /* WDA_EXCLUDEFROMCAPTURE */);
     }
 }
 
 void report_overlay_init(void) {
     g_buttonCount = 0;
     g_visible = 0;
+    g_editMode = 0;
 }
 
 void report_overlay_hide(void) {
-    int i;
     g_visible = 0;
-    g_hoverZone = -1;
     g_hoverIndex = -1;
-    g_pressedZone = -1;
     g_pressedIndex = -1;
-    for (i = 0; i < REPORT_ZONE_COUNT; i++) {
-        if (g_panels[i] && IsWindow(g_panels[i])) ShowWindow(g_panels[i], SW_HIDE);
-    }
+    g_dragMode = DRAG_NONE;
+    if (g_overlay && IsWindow(g_overlay)) ShowWindow(g_overlay, SW_HIDE);
 }
 
 void report_overlay_sync(int enabled) {
@@ -459,7 +746,7 @@ void report_overlay_sync(int enabled) {
     RECT client;
     POINT origin = {0, 0};
     int changed = 0;
-    int i;
+    if (g_editMode && enabled) enabled = 1;
     if (!enabled) {
         if (g_visible) report_overlay_hide();
         return;
@@ -474,42 +761,81 @@ void report_overlay_sync(int enabled) {
     client.right += origin.x;
     client.top += origin.y;
     client.bottom += origin.y;
-    if (!g_visible) {
+    ensure_window();
+    if (!g_overlay) return;
+    if (!g_visible || memcmp(&client, &g_gameRect, sizeof(RECT)) != 0) {
+        g_gameRect = client;
         g_visible = 1;
-        for (i = 0; i < REPORT_ZONE_COUNT; i++) ensure_window(i);
-        build_layout();
-        g_lastGameRect = client;
-    } else if (memcmp(&client, &g_lastGameRect, sizeof(RECT)) != 0) {
-        g_lastGameRect = client;
         changed = 1;
     }
     if (changed) build_layout();
-    for (i = 0; i < REPORT_ZONE_COUNT; i++) {
-        if (g_panels[i] && IsWindow(g_panels[i]) && g_panelHasButtons[i]) {
-            SetLayeredWindowAttributes(g_panels[i], RGB(255, 0, 255),
-                (BYTE)g_config.report.opacity, LWA_COLORKEY | LWA_ALPHA);
-            SetWindowPos(g_panels[i], HWND_TOPMOST,
-                g_panelRects[i].left, g_panelRects[i].top,
-                g_panelRects[i].right - g_panelRects[i].left,
-                g_panelRects[i].bottom - g_panelRects[i].top,
-                SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        }
+    if (!g_editMode && g_buttonCount == 0) {
+        ShowWindow(g_overlay, SW_HIDE);
+        g_visible = 0;
+        return;
+    }
+    SetLayeredWindowAttributes(g_overlay, RGB(255, 0, 255),
+        (BYTE)(g_editMode ? 245 : g_config.report.opacity), LWA_COLORKEY | LWA_ALPHA);
+    SetWindowPos(g_overlay, HWND_TOPMOST,
+        client.left, client.top, client.right - client.left, client.bottom - client.top,
+        SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    if (g_editMode) InvalidateRect(g_overlay, NULL, FALSE);
+}
+
+int report_overlay_is_editing(void) {
+    return g_editMode;
+}
+
+int report_overlay_edit_mode(int enable) {
+    if (!enable) {
+        if (!g_editMode) return 1;
+        g_editMode = 0;
+        g_dragMode = DRAG_NONE;
+        g_selectedIndex = -1;
+        report_overlay_hide();
+        config_save();
+        return 1;
+    }
+    if (!input_game_window()) return 0;
+    g_editMode = 1;
+    g_reportMode = 1;
+    g_chatMode = 0;
+    g_cursorFree = 0;
+    g_selectedIndex = -1;
+    g_dragMode = DRAG_NONE;
+    g_visible = 0;
+    report_overlay_sync(1);
+    capture_auto_layout();
+    build_layout();
+    report_overlay_sync(1);
+    return 1;
+}
+
+void report_overlay_reset_layout(void) {
+    int i;
+    for (i = 0; i < g_config.bind_count; i++) {
+        Bind *b = &g_config.binds[i];
+        b->report_custom = 0;
+        b->report_x = 0;
+        b->report_y = 0;
+        b->report_w = 0;
+        b->report_h = 0;
+    }
+    config_save();
+    if (g_editMode) {
+        g_visible = 0;
+        report_overlay_sync(1);
     }
 }
 
 void report_overlay_shutdown(void) {
-    int i;
     report_overlay_hide();
-    for (i = 0; i < REPORT_ZONE_COUNT; i++) {
-        if (g_panels[i] && IsWindow(g_panels[i])) DestroyWindow(g_panels[i]);
-        g_panels[i] = NULL;
-    }
+    if (g_overlay && IsWindow(g_overlay)) DestroyWindow(g_overlay);
+    g_overlay = NULL;
     clear_fonts();
 }
 
 void report_overlay_show_preview(void) {
     if (!input_game_window()) return;
-    /* sync создаст окна при первом показе. Если заранее выставить
-       g_visible, создание окон пропускается и превью остаётся пустым. */
     report_overlay_sync(1);
 }

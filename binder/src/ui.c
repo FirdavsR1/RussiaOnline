@@ -53,6 +53,7 @@ static int g_currentPage;
 static int g_currentBind = -1;
 static int g_refreshing;
 static int g_overGame;
+static int g_gamePresentationActive = -1;
 static int g_scaleDpi = 96;
 static DWORD g_lastToggleAt;
 static NOTIFYICONDATAW g_tray;
@@ -65,6 +66,7 @@ static HWND g_binds;
 static HWND g_answers;
 static HWND g_adminList;
 static HWND g_name;
+static HWND g_reportTitle;
 static HWND g_category;
 static HWND g_type;
 static HWND g_context;
@@ -312,7 +314,7 @@ static void parse_trigger_edit(Bind *b) {
 }
 
 static void set_editor_enabled(int enabled) {
-    HWND controls[] = {g_name, g_category, g_type, g_context, g_hotkey, g_triggers, g_value,
+    HWND controls[] = {g_name, g_reportTitle, g_category, g_type, g_context, g_hotkey, g_triggers, g_value,
         g_enabled, g_openChat, g_sendEnter, g_triggerEnter, g_showReports, g_captureBind,
         GetDlgItem(g_hwnd, IDC_INSERT_STATIC), GetDlgItem(g_hwnd, IDC_SAVE), GetDlgItem(g_hwnd, IDC_TEST)};
     int i;
@@ -328,6 +330,7 @@ static void load_editor(int index) {
     if (!b) {
         g_currentBind = -1;
         SetWindowTextW(g_name, L"");
+        SetWindowTextW(g_reportTitle, L"");
         SetWindowTextW(g_hotkey, L"");
         SetWindowTextW(g_triggers, L"");
         SetWindowTextW(g_value, L"");
@@ -340,6 +343,7 @@ static void load_editor(int index) {
     g_currentBind = index;
     set_editor_enabled(1);
     set_text_utf8(g_name, b->name);
+    set_text_utf8(g_reportTitle, b->report_title);
     combo_set_utf8(g_category, b->category);
     SendMessageW(g_type, CB_SETCURSEL, b->type >= 0 && b->type <= 3 ? b->type : 0, 0);
     SendMessageW(g_context, CB_SETCURSEL, b->context >= 0 && b->context <= 3 ? b->context : 0, 0);
@@ -373,12 +377,13 @@ static void load_editor(int index) {
 
 static int save_current_bind(void) {
     Bind *b = config_bind_at(g_currentBind);
-    char *name, *category, *hotkey, *value, *old_hotkey;
+    char *name, *category, *hotkey, *value, *old_hotkey, *report_title;
     int type, context;
     if (!b) return 0;
     g_hotkeyConflict = 0;
     old_hotkey = xstrdup(b->hotkey ? b->hotkey : "");
     name = get_text_utf8(g_name);
+    report_title = get_text_utf8(g_reportTitle);
     category = combo_get_utf8(g_category);
     hotkey = get_text_utf8(g_hotkey);
     value = get_text_utf8(g_value);
@@ -391,7 +396,7 @@ static int save_current_bind(void) {
         wchar_t conflict[512];
         if (!input_normalize_hotkey(hotkey, normalized, sizeof(normalized))) {
             ui_set_status(L"Сочетание не распознано. Пример: Ctrl + Alt + F1.");
-            free(name); free(category); free(hotkey); free(value); free(old_hotkey);
+            free(name); free(report_title); free(category); free(hotkey); free(value); free(old_hotkey);
             return 0;
         }
         free(hotkey);
@@ -400,7 +405,7 @@ static int save_current_bind(void) {
             ui_set_status(conflict);
             g_hotkeyConflict = 1;
             set_text_utf8(g_hotkey, old_hotkey);
-            free(name); free(category); free(hotkey); free(value); free(old_hotkey);
+            free(name); free(report_title); free(category); free(hotkey); free(value); free(old_hotkey);
             return 0;
         }
     }
@@ -413,8 +418,9 @@ static int save_current_bind(void) {
             set_text_utf8(g_value, value);
         }
     }
-    free(b->name); free(b->category); free(b->hotkey); free(b->value);
+    free(b->name); free(b->category); free(b->hotkey); free(b->value); free(b->report_title);
     b->name = name;
+    b->report_title = report_title;
     b->category = category;
     b->hotkey = hotkey;
     b->value = value;
@@ -742,9 +748,18 @@ void ui_refresh_binds(void) {
             wchar_t *name, *cat;
             wchar_t line[512];
             int row;
-            if (b->type == ACTION_KEYS || !b->value || !*b->value) continue;
-            if (b->context == 2 || b->context == 3) continue;
-            name = utf8_to_wide(b->name ? b->name : "Ответ");
+            if (b->type != ACTION_TEXT && b->type != ACTION_COMMAND) continue;
+            if (!b->value || !*b->value) continue;
+            {
+                wchar_t title[160];
+                config_bind_short_title(b, title, 160);
+                if (title[0]) {
+                    name = (wchar_t *)xmalloc((wcslen(title) + 1) * sizeof(wchar_t));
+                    wcscpy(name, title);
+                } else {
+                    name = utf8_to_wide(b->name ? b->name : "Ответ");
+                }
+            }
             cat = utf8_to_wide(b->category ? b->category : "");
             _snwprintf(line, 512, L"%ls%ls%ls\n%ls · %ls", b->enabled ? L"" : L"[выкл] ",
                 b->show_in_reports ? L"" : L"[скрыта] ", name,
@@ -780,6 +795,24 @@ void ui_refresh_binds(void) {
     }
 }
 
+void ui_edit_bind(int index) {
+    Bind *b = config_bind_at(index);
+    int cat;
+    if (!b) return;
+    ui_show();
+    switch_page(1);
+    for (cat = 0; cat < g_config.category_count; cat++) {
+        if (b->category && g_config.categories[cat] && strcmp(g_config.categories[cat], b->category) == 0) {
+            SendMessageW(g_categories, LB_SETCURSEL, cat, 0);
+            break;
+        }
+    }
+    g_currentBind = index;
+    ui_refresh_binds();
+    select_list_data(g_binds, index);
+    load_editor(index);
+}
+
 static void refresh_scan_history(void) {
     int i;
     if (!g_scanHistory) return;
@@ -812,7 +845,7 @@ void ui_scan_updated(void) {
         if (ok) {
             int copied = 1;
             if (g_config.scanner.auto_copy) copied = scanner_copy_last_id();
-            if (g_config.scanner.sound) MessageBeep(MB_OK);
+            if (g_config.scanner.sound && input_is_game_active()) Beep(1650, 45);
             config_save();
             {
                 wchar_t message[192];
@@ -1195,6 +1228,10 @@ static void remove_tray(void) {
 }
 
 void ui_tray_balloon(const wchar_t *title, const wchar_t *text) {
+    /* Глобальные клавиши не должны превращаться в системные уведомления,
+       когда пользователь работает в другой программе. Статусы остаются
+       в окне биндера. */
+    if (!input_is_game_active()) return;
     if (!g_trayAdded) add_tray();
     if (!g_trayAdded) return;
     g_tray.uFlags = NIF_INFO;
@@ -1268,6 +1305,65 @@ static void show_game_shade(HWND game) {
         SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 
+static void focus_window(HWND hwnd) {
+    HWND foreground;
+    DWORD foreground_thread;
+    DWORD current_thread;
+    BOOL attached = FALSE;
+    if (!hwnd || !IsWindow(hwnd)) return;
+    if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+    BringWindowToTop(hwnd);
+    foreground = GetForegroundWindow();
+    foreground_thread = foreground ? GetWindowThreadProcessId(foreground, NULL) : 0;
+    current_thread = GetCurrentThreadId();
+    if (foreground_thread && foreground_thread != current_thread) {
+        attached = AttachThreadInput(current_thread, foreground_thread, TRUE);
+    }
+    SetForegroundWindow(hwnd);
+    SetActiveWindow(hwnd);
+    SetFocus(hwnd);
+    if (attached) AttachThreadInput(current_thread, foreground_thread, FALSE);
+}
+
+static int main_window_is_foreground(void) {
+    HWND foreground = GetForegroundWindow();
+    if (!foreground) return 0;
+    if (foreground == g_hwnd) return 1;
+    return GetAncestor(foreground, GA_ROOT) == g_hwnd;
+}
+
+/* Alt+Tab не закрывает панель, но окно не должно оставаться поверх всех
+   программ. Состояние (биндер, обращения, чат, курсор) храним отдельно от
+   видимости: при возвращении в игровой контекст всё восстанавливается. */
+static void sync_game_presentation(void) {
+    HWND game;
+    int in_game_context;
+    if (!g_overGame) {
+        g_gamePresentationActive = -1;
+        return;
+    }
+    if (!IsWindowVisible(g_hwnd)) {
+        hide_game_shade();
+        g_gamePresentationActive = -1;
+        return;
+    }
+    game = input_game_window();
+    in_game_context = (input_is_game_active() || main_window_is_foreground()) && game && IsWindow(game);
+    if (in_game_context) {
+        if (g_gamePresentationActive != 1) {
+            SetWindowPos(g_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            g_gamePresentationActive = 1;
+        }
+        show_game_shade(game);
+    } else if (g_gamePresentationActive != 0) {
+        hide_game_shade();
+        SetWindowPos(g_hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        g_gamePresentationActive = 0;
+    }
+}
+
 void ui_show(void) {
     HWND game = input_game_window();
     int game_present = game && IsWindow(game);
@@ -1291,6 +1387,7 @@ void ui_show(void) {
     if (x < mi.rcWork.left) x = mi.rcWork.left;
     if (y < mi.rcWork.top) y = mi.rcWork.top;
     g_overGame = game_present;
+    g_gamePresentationActive = game_present ? 1 : 0;
     if (game_present) show_game_shade(game);
     {
         LONG_PTR ex = GetWindowLongPtrW(g_hwnd, GWL_EXSTYLE);
@@ -1299,9 +1396,8 @@ void ui_show(void) {
     SetLayeredWindowAttributes(g_hwnd, 0, game_present ? 225 : 255, LWA_ALPHA);
     SetWindowPos(g_hwnd, game_present ? HWND_TOPMOST : HWND_NOTOPMOST, x, y, w, h,
         SWP_SHOWWINDOW | SWP_FRAMECHANGED);
-    ShowWindow(g_hwnd, SW_SHOW);
-    SetForegroundWindow(g_hwnd);
-    SetActiveWindow(g_hwnd);
+    ShowWindow(g_hwnd, IsIconic(g_hwnd) ? SW_RESTORE : SW_SHOW);
+    focus_window(g_hwnd);
     if (g_gameStatus) SetWindowTextW(g_gameStatus, input_game_mode());
 }
 
@@ -1309,8 +1405,9 @@ void ui_hide(void) {
     HWND game = input_game_window();
     ShowWindow(g_hwnd, SW_HIDE);
     hide_game_shade();
-    if (g_overGame && game && IsWindow(game)) SetForegroundWindow(game);
+    if (g_overGame && game && IsWindow(game)) focus_window(game);
     g_overGame = 0;
+    g_gamePresentationActive = -1;
     if (!g_trayHintShown) {
         ui_tray_balloon(L"Биндер остался в трее", L"Правый клик по значку: открыть панель, настройки или полностью выйти.");
         g_trayHintShown = 1;
@@ -1318,8 +1415,14 @@ void ui_hide(void) {
 }
 
 void ui_toggle(void) {
-    if (IsWindowVisible(g_hwnd)) ui_hide();
-    else ui_show();
+    HWND foreground = GetForegroundWindow();
+    /* Окно могло остаться видимым, но уйти за GTA. В этом случае Alt+E
+       должен поднять его на передний план, а не «закрыть» впустую. */
+    if (IsWindowVisible(g_hwnd) && (foreground == g_hwnd || (foreground && IsChild(g_hwnd, foreground)))) {
+        ui_hide();
+    } else {
+        ui_show();
+    }
 }
 
 static void ui_toggle_guarded(void) {
@@ -1586,7 +1689,8 @@ static void paint_ui(HWND hwnd, HDC dc) {
         paint_card(dc, CONTENT_X, 126, 432, 722, L"КАТЕГОРИИ");
         paint_card(dc, 448, 126, 724, 722, L"БИНДЫ");
         paint_card(dc, 740, 126, CONTENT_R, 722, L"РЕДАКТОР");
-        draw_text(dc, L"НАЗВАНИЕ", 758, 166, 1200, 184, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"НАЗВАНИЕ БИНДА", 758, 166, 950, 184, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"НА КНОПКЕ · ПУСТО = ИЗ ТЕКСТА", 972, 166, 1200, 184, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"КАТЕГОРИЯ", 758, 226, 1200, 244, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ТИП ДЕЙСТВИЯ", 758, 286, 952, 304, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"КОНТЕКСТ", 966, 286, 1200, 304, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1599,14 +1703,14 @@ static void paint_ui(HWND hwnd, HDC dc) {
         paint_header(dc, L"Кнопки обращений", L"ОТДЕЛЬНЫЕ КНОПКИ В ИГРЕ · БЕЗ ДОПИСЫВАНИЯ ТЕКСТА И БЕЗ НАЧАЛЬНОГО !");
         paint_card(dc, CONTENT_X, 126, 718, 722, L"КАК ЭТО ВЫГЛЯДИТ В GTA");
         paint_card(dc, 734, 126, CONTENT_R, 722, L"КНОПКИ В РАЗДЕЛЕ «ОБРАЩЕНИЕ»");
-        draw_text(dc, L"После 4 поверх игры появятся три аккуратные панели:", CONTENT_X + 18, 162, 698, 188,
+        draw_text(dc, L"После 4 поверх игры появятся только отдельные кнопки:", CONTENT_X + 18, 162, 698, 188,
             g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ПЕРСОНАЖ", CONTENT_X + 24, 206, 370, 230, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ЗАДАНИЯ", CONTENT_X + 24, 294, 370, 318, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ОБРАЩЕНИЕ · БЫСТРЫЕ ОТВЕТЫ", CONTENT_X + 24, 382, 680, 406, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"Нажатие кнопки вставляет готовый текст в активное поле. Фокус остаётся в игре, чат не открывается, Enter не нажимается.",
             CONTENT_X + 24, 542, 694, 590, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
-        draw_text(dc, L"Показ кнопок, прозрачность и масштаб настраиваются здесь. Любой бинд можно убрать с панели, не удаляя его.",
+        draw_text(dc, L"Дописки работают только в чате. В обращениях — только кнопки. Их можно двигать, растягивать и редактировать в режиме раскладки.",
             CONTENT_X + 24, 610, 694, 654, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
     } else if (g_currentPage == 3) {
         paint_header(dc, L"Static ID", L"УДЕРЖИВАЙТЕ КЛАВИШУ · НАВЕДИТЕ РАМКУ · ОТПУСТИТЕ ДЛЯ РАСПОЗНАВАНИЯ");
@@ -1652,9 +1756,8 @@ static void paint_ui(HWND hwnd, HDC dc) {
             752, 404, 1198, 452, g_font, COL_TEXT, DT_LEFT | DT_WORDBREAK);
         draw_text(dc, L"Полный выход: правый клик по значку в трее → «Выход» либо красная кнопка ниже.",
             752, 476, 1198, 522, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
-        draw_text(dc, L"Единственный экземпляр", 752, 552, 1198, 576, g_fontBold, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"Повторный запуск открывает текущую панель. Новая сборка заменяет старую.",
-            752, 576, 1198, 612, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        draw_text(dc, L"Раскладка: движение кнопок, размер за край, двойной клик — текст.",
+            752, 524, 1198, 544, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
     }
 }
 
@@ -1681,7 +1784,8 @@ static void create_binds_page(HWND hwnd) {
     make_label(hwnd, L"Три типа быстрых действий создаются на «Обзоре». Здесь можно изменить любой.",
         466, 684, 240, 30, g_fontSmall);
 
-    g_name = make_edit(hwnd, IDC_NAME, 758, 186, 440, 28, 0);
+    g_name = make_edit(hwnd, IDC_NAME, 758, 186, 198, 28, 0);
+    g_reportTitle = make_edit(hwnd, IDC_REPORT_TITLE, 972, 186, 226, 28, 0);
     g_category = make_combo(hwnd, IDC_CATEGORY, 758, 246, 440, 180);
     g_type = make_combo(hwnd, IDC_TYPE, 758, 306, 198, 180);
     g_context = make_combo(hwnd, IDC_CONTEXT, 972, 306, 226, 180);
@@ -1720,6 +1824,7 @@ static void create_answers_page(HWND hwnd) {
     make_button(hwnd, L"Сохранить оформление", IDC_SAVE_APPEARANCE, 260, 536, 210, 30);
     make_button(hwnd, L"Показать превью", IDC_TEST_REPORT, 486, 536, 210, 30);
     make_button(hwnd, L"Перейти к настройкам", IDC_GO_SETTINGS, 260, 580, 210, 28);
+    make_button(hwnd, L"Двигать / размер", IDC_EDIT_LAYOUT, 486, 580, 210, 28);
 
     g_answers = make_list(hwnd, IDC_ANSWER_LIST, 752, 162, 446, 374);
     make_button(hwnd, L"Убрать / вернуть кнопку", IDC_ANSWER_TOGGLE, 752, 548, 220, 28);
@@ -1785,8 +1890,10 @@ static void create_settings_page(HWND hwnd) {
     make_button(hwnd, L"Сбросить всё", IDC_RESET_CONFIG, 260, 572, 210, 28);
     g_settingsStatus = make_label(hwnd, L"", 486, 572, 214, 44, g_fontSmall);
 
-    make_button(hwnd, L"Свернуть в трей", IDC_HIDE, 752, 584, 214, 30);
-    make_button(hwnd, L"Выйти полностью", IDC_TRAY_EXIT, 980, 584, 218, 30);
+    make_button(hwnd, L"Двигать / размер", IDC_EDIT_LAYOUT, 752, 548, 214, 30);
+    make_button(hwnd, L"Сбросить раскладку", IDC_RESET_LAYOUT, 980, 548, 218, 30);
+    make_button(hwnd, L"Свернуть в трей", IDC_HIDE, 752, 592, 214, 30);
+    make_button(hwnd, L"Выйти полностью", IDC_TRAY_EXIT, 980, 592, 218, 30);
 }
 
 static void create_permanent_controls(HWND hwnd) {
@@ -1902,6 +2009,27 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     return 0;
                 case IDC_GO_SETTINGS:
                     switch_page(4);
+                    return 0;
+                case IDC_EDIT_LAYOUT:
+                    if (report_overlay_is_editing()) {
+                        report_overlay_edit_mode(0);
+                        ui_set_status(L"Режим раскладки выключен, расположение сохранено.");
+                    } else if (!input_game_window()) {
+                        ui_set_status(L"Для раскладки кнопок запустите GTA.");
+                    } else {
+                        ui_hide();
+                        if (report_overlay_edit_mode(1)) {
+                            ui_set_status(L"Режим раскладки: тяните кнопки, за край меняйте размер, двойной клик редактирует текст.");
+                            ui_tray_balloon(L"Редактирование кнопок",
+                                L"Тяните кнопку. За край — размер. Двойной клик — текст. «Готово» — сохранить.");
+                        } else {
+                            ui_set_status(L"Не удалось открыть раскладку кнопок.");
+                        }
+                    }
+                    return 0;
+                case IDC_RESET_LAYOUT:
+                    report_overlay_reset_layout();
+                    ui_set_status(L"Раскладка кнопок возвращена к автоматической.");
                     return 0;
                 case IDC_TRAY_EXIT:
                     DestroyWindow(hwnd);
@@ -2103,11 +2231,15 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         }
         case WM_HOTKEY:
             if (wParam == HOTKEY_TOGGLE_ID) { ui_toggle_guarded(); return 0; }
+            /* Зарегистрированные Windows клавиши сканера и биндов глобальны.
+               Вне игры они не должны запускать действия или показывать
+               уведомления — только Alt+E остаётся глобальным переключателем. */
+            if (!input_is_game_active()) return 0;
             if (wParam == HOTKEY_SCAN_ID) { scanner_hotkey_pressed(); return 0; }
             if (wParam >= HOTKEY_BIND_BASE && wParam < HOTKEY_BIND_BASE + MAX_BINDS) {
                 int index = (int)wParam - HOTKEY_BIND_BASE;
                 if (input_can_execute_bind(index)) input_execute_bind(index);
-                else ui_set_status(L"Бинд заблокирован: GTA не активна или не подходит контекст.");
+                else ui_set_status(L"Бинд заблокирован: не подходит текущий режим игры.");
                 return 0;
             }
             break;
@@ -2221,7 +2353,15 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 } else if (!toggle_down) {
                     g_togglePollDown = 0;
                 }
-                report_overlay_sync(input_is_game_active() && g_reportMode && !g_chatMode && !g_cursorFree && !IsWindowVisible(hwnd));
+                sync_game_presentation();
+                if (report_overlay_is_editing()) {
+                    /* Редактор раскладки не должен оставаться поверх окна
+                       настроек, но и не выходит из режима редактирования. */
+                    report_overlay_sync(!IsWindowVisible(hwnd) && input_is_game_active());
+                } else {
+                    report_overlay_sync(input_is_game_active() && g_reportMode && !g_chatMode
+                        && !g_cursorFree && !IsWindowVisible(hwnd));
+                }
             } else if (wParam == 5) {
                 int index = g_pendingTestBind;
                 KillTimer(hwnd, 5);
@@ -2235,6 +2375,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     g_chatMode = 0;
                     g_cursorFree = 0;
                     report_overlay_show_preview();
+                }
+            } else if (wParam == 7) {
+                KillTimer(hwnd, 7);
+                if (g_captureActive) {
+                    g_captureActive = 0;
+                    g_captureTarget = 0;
+                    input_register_hotkeys();
+                    PostMessageW(hwnd, WM_APP_HOTKEY_CAPTURED, 0, 0);
                 }
             }
             return 0;
@@ -2257,6 +2405,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             KillTimer(hwnd, 4);
             KillTimer(hwnd, 5);
             KillTimer(hwnd, 6);
+            KillTimer(hwnd, 7);
             if (g_shade && IsWindow(g_shade)) DestroyWindow(g_shade);
             g_shade = NULL;
             remove_tray();

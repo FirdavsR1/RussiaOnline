@@ -26,6 +26,7 @@ static BOOL g_lastGameResult = FALSE;
 static wchar_t g_typed[256];
 static int g_typedLen = 0;
 static int g_keyDown[256];
+static BYTE g_swallowKeyUp[256];
 static int g_adminPendingBind = -1;
 static int g_adminPendingErase = 0;
 static BYTE g_bindFallback[MAX_BINDS];
@@ -133,7 +134,7 @@ HWND input_game_window(void) {
 int input_is_game_active(void) {
     HWND hwnd = GetForegroundWindow();
     DWORD now = GetTickCount();
-    if (hwnd && hwnd == g_lastGameHwnd && now - g_lastGameCheck < 400) {
+    if (hwnd && hwnd == g_lastGameHwnd && now - g_lastGameCheck < 50) {
         return g_lastGameResult;
     }
     g_lastGameHwnd = hwnd;
@@ -145,7 +146,13 @@ int input_is_game_active(void) {
 
 const wchar_t *input_game_mode(void) {
     if (!input_is_game_active()) {
-        if (g_reportMode || g_chatMode || g_cursorFree || g_typedLen) reset_modes();
+        /* Потеря фокуса не меняет состояние открытых панелей. Пользователь
+           может Alt+Tab в другую программу и вернуться: биндер и кнопки
+           должны остаться ровно в том же состоянии. */
+        if (g_hwnd && GetForegroundWindow() == g_hwnd) return L"ПАНЕЛЬ БИНДЕРА";
+        if (g_reportMode) return L"ФОН · ОБРАЩЕНИЯ";
+        if (g_chatMode) return L"ФОН · ЧАТ";
+        if (g_cursorFree) return L"ФОН · КУРСОР";
         return L"ВНЕ ИГРЫ";
     }
     if (g_reportMode) return L"ОБРАЩЕНИЯ";
@@ -388,6 +395,7 @@ static void capture_key(const KBDLLHOOKSTRUCT *k) {
     if (k->vkCode == VK_ESCAPE) {
         g_captureActive = 0;
         g_captureTarget = 0;
+        if (g_hwnd) KillTimer(g_hwnd, 7);
         input_register_hotkeys();
         PostMessageW(g_hwnd, WM_APP_HOTKEY_CAPTURED, 0, 0);
         return;
@@ -429,6 +437,7 @@ static void capture_key(const KBDLLHOOKSTRUCT *k) {
         PostMessageW(g_hwnd, WM_APP_HOTKEY_CAPTURED, 0, target);
         g_captureActive = 0;
         g_captureTarget = 0;
+        if (g_hwnd) KillTimer(g_hwnd, 7);
         input_register_hotkeys();
         return;
     }
@@ -444,6 +453,7 @@ key_ready:
     }
     g_captureActive = 0;
     g_captureTarget = 0;
+    if (g_hwnd) KillTimer(g_hwnd, 7);
     input_register_hotkeys();
     PostMessageW(g_hwnd, WM_APP_HOTKEY_CAPTURED, (WPARAM)wcombo, (LPARAM)target);
 }
@@ -550,13 +560,23 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     if (k->flags & LLKHF_INJECTED) return CallNextHookEx(g_hook, code, wParam, lParam);
 
     if (g_captureActive && (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN)) {
+        if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
         capture_key(k);
         return 1;
     }
 
     down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
     if (!down) {
-        if (k->vkCode < 256) g_keyDown[k->vkCode] = 0;
+        if (k->vkCode < 256) {
+            g_keyDown[k->vkCode] = 0;
+            /* Если keydown мы перехватили, парный keyup тоже должен быть
+               поглощён. Иначе игра/Windows получают «отпускание» клавиши,
+               нажатие которой не видели, и могут издавать системный beep. */
+            if (g_swallowKeyUp[k->vkCode]) {
+                g_swallowKeyUp[k->vkCode] = 0;
+                return 1;
+            }
+        }
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
@@ -566,17 +586,25 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         UINT toggleMods = 0, toggleVk = 0;
         if (parse_hotkey(g_config.toggle_hotkey, &toggleMods, &toggleVk)
             && hotkey_vk_matches_key(k, toggleVk) && hotkey_modifiers_match(toggleMods)) {
+            if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
             if (key_is_down_once(k->vkCode)) PostMessageW(g_hwnd, WM_APP_TOGGLE, 0, 0);
             return 1;
         }
     }
 
     if (!input_is_game_active()) {
-        if (g_reportMode || g_chatMode || g_cursorFree || g_typedLen) reset_modes();
+        /* Сбрасываем только буфер набираемого текста, но не открытые
+           панели: Alt+Tab не должен ничего сворачивать. */
+        if (g_typedLen) {
+            g_typedLen = 0;
+            g_typed[0] = 0;
+            cancel_admin_trigger();
+        }
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
     if (scanner_fallback_key(k)) {
+        if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
         if (key_is_down_once(k->vkCode)) PostMessageW(g_hwnd, WM_HOTKEY, HOTKEY_SCAN_ID, 0);
         return 1;
     }
@@ -584,6 +612,7 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     {
         int bind = fallback_bind_from_key(k);
         if (bind >= 0 && input_can_execute_bind(bind)) {
+            if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
             if (key_is_down_once(k->vkCode)) post_execute_message(bind, 0, 0, 0);
             return 1;
         }
@@ -592,6 +621,7 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     {
         int numpad_bind = numpad_bind_from_key(k);
         if (numpad_bind >= 0 && input_can_execute_bind(numpad_bind)) {
+            if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
             if (key_is_down_once(k->vkCode)) post_execute_message(numpad_bind, 0, 0, 0);
             return 1;
         }
@@ -634,8 +664,17 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     }
 
     if (g_reportMode) {
-        /* В открытом обращении все символы, включая 4, идут в текст. */
-        handle_text_input(k);
+        /* Повторное 4 закрывает панель обращений так же, как Esc. */
+        if (k->scanCode == 0x05) {
+            if (key_is_down_once(k->vkCode)) {
+                g_reportMode = 0;
+                g_chatMode = 0;
+                clear_typed();
+            }
+            return CallNextHookEx(g_hook, code, wParam, lParam);
+        }
+        /* В обращениях работают только отдельные кнопки. Никаких дописей
+           и автоподстановок по набранному тексту: всё уходит в поле игры. */
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
@@ -656,6 +695,7 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         if (key_is_down_once(k->vkCode)) {
             g_chatMode = 1;
             g_reportMode = 0;
+            g_cursorFree = 0;
             clear_typed();
         }
         return CallNextHookEx(g_hook, code, wParam, lParam);
@@ -714,10 +754,19 @@ static int parse_key_name(const char *token) {
         if (sscanf(token + 1, "%d", &n) == 1 && n >= 1 && n <= 24) return VK_F1 + n - 1;
     }
     if (strlen(token) == 1) {
-        wchar_t *w = utf8_to_wide(token);
-        SHORT vk = VkKeyScanW(w[0]);
-        free(w);
-        if (vk != -1) return LOBYTE(vk);
+        unsigned char c = (unsigned char)token[0];
+        /* A–Z и 0–9 — это физические клавиши. VkKeyScanW зависит от
+           текущей раскладки: на русской «Alt+E» мог не распознаться вовсе,
+           хотя клавиша E в игре и в hook приходит как VK_E. */
+        if (c >= 'a' && c <= 'z') return 'A' + (c - 'a');
+        if (c >= 'A' && c <= 'Z') return c;
+        if (c >= '0' && c <= '9') return c;
+        {
+            wchar_t *w = utf8_to_wide(token);
+            SHORT vk = VkKeyScanW(w[0]);
+            free(w);
+            if (vk != -1) return LOBYTE(vk);
+        }
     }
     return 0;
 }
@@ -952,6 +1001,9 @@ void input_capture_hotkey(int target) {
     input_unregister_hotkeys();
     g_captureTarget = target;
     g_captureActive = 1;
+    /* Если пользователь передумал и ушёл в игру, не оставляем перехват
+       клавиатуры навсегда. */
+    if (g_hwnd) SetTimer(g_hwnd, 7, 10000, NULL);
 }
 
 static int send_paste(void) {

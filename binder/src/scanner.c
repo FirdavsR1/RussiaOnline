@@ -248,9 +248,10 @@ static int recognize_prepared(const OcrImage *prepared, const OcrImage *fallback
             ocr_image_free(&variant);
         }
     }
-    if (!ok) {
-        ok = ocr_digit_fallback(fallback_image, "static", id, 64, &conf);
-    }
+    /* Не подставляем «похожие цифры» без разбора: запасной распознаватель
+       не знает, где стоит #, и мог выдать HP или уровень вместо статика.
+       Админ-команды получают только число, явно идущее после маркера. */
+    (void)fallback_image;
     *confidence = conf;
     return ok;
 }
@@ -675,7 +676,6 @@ int scanner_hotkey_pressed(void) {
     if (g_hwnd) KillTimer(g_hwnd, 2);
     if (!input_is_game_active()) {
         set_status(L"Сканер работает только в активном окне GTA");
-        ui_tray_balloon(L"Static ID", L"Перейдите в GTA и зажмите клавишу сканера.");
         return 0;
     }
     if (!input_hotkey_is_down(g_config.scanner.hotkey)) {
