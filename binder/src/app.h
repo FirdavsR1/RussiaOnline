@@ -25,7 +25,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "1.0.0"
+#define APP_VERSION "1.0.1"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32

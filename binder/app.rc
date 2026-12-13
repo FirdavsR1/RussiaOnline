@@ -1,3 +1,1 @@
-#include <windows.h>
 1 ICON "icon.ico"
-1 24 "app.manifest"

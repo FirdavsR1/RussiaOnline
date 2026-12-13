@@ -9,6 +9,15 @@ int g_cursorFree = 0;
 int g_captureActive = 0;
 int g_captureTarget = 0;
 
+static void make_dpi_aware(void) {
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (user32) {
+        typedef BOOL (WINAPI *SetDpiAwareFn)(void);
+        SetDpiAwareFn set_aware = (SetDpiAwareFn)GetProcAddress(user32, "SetProcessDPIAware");
+        if (set_aware) set_aware();
+    }
+}
+
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
     HANDLE mutex;
     MSG msg;
@@ -17,6 +26,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     (void)lpCmdLine;
 
     g_hInst = hInstance;
+    make_dpi_aware();
     mutex = CreateMutexW(NULL, TRUE, L"Local\\RussiaOnlineBinderSingleInstance");
     if (!mutex) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
