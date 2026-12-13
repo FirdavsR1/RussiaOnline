@@ -249,10 +249,6 @@ static int context_matches_value(int context) {
     return 1;
 }
 
-static int context_matches(const Bind *b) {
-    return context_matches_value(b->context);
-}
-
 int input_can_execute_bind(int index) {
     Bind *b = config_bind_at(index);
     if (!b || !b->enabled) return 0;
@@ -266,7 +262,8 @@ static void check_triggers(void) {
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
         if (!b->enabled || (b->type != ACTION_TEXT && b->type != ACTION_ADMIN_STATIC)) continue;
-        if (!context_matches(b)) continue;
+        /* check_triggers вызывается только из открытого чата, поэтому
+           контекст горячей клавиши здесь не нужен. */
         for (j = 0; j < b->trigger_count; j++) {
             wchar_t *trigger = utf8_to_wide(b->triggers[j]);
             int len = (int)wcslen(trigger);
@@ -296,7 +293,7 @@ static int admin_trigger_on_enter(int *erase_chars) {
     int i, j;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
-        if (!b->enabled || b->type != ACTION_ADMIN_STATIC || !context_matches(b)) continue;
+        if (!b->enabled || b->type != ACTION_ADMIN_STATIC) continue;
         for (j = 0; j < b->trigger_count; j++) {
             wchar_t *trigger = utf8_to_wide(b->triggers[j]);
             int len = (int)wcslen(trigger);
@@ -328,7 +325,7 @@ static void check_admin_exact_trigger(void) {
     if (!g_typedLen) return;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
-        if (!b->enabled || b->type != ACTION_ADMIN_STATIC || !context_matches(b)) continue;
+        if (!b->enabled || b->type != ACTION_ADMIN_STATIC) continue;
         for (j = 0; j < b->trigger_count; j++) {
             wchar_t *trigger = utf8_to_wide(b->triggers[j]);
             int len = (int)wcslen(trigger);
@@ -364,7 +361,12 @@ void input_admin_trigger_timer(void) {
     g_adminPendingErase = 0;
     if (index < 0 || index >= g_config.bind_count) return;
     if (!input_is_game_active()) return;
-    if (!input_can_execute_bind(index)) return;
+    {
+        Bind *b = config_bind_at(index);
+        if (!b || !b->enabled) return;
+    }
+    /* Точное админ-сокращение уже подтверждено в открытом чате; контекст
+       горячей клавиши для автозамены не проверяем. */
     clear_typed();
     post_execute_message(index, erase, 1, 0);
 }
@@ -526,7 +528,7 @@ static int numpad_bind_from_key(const KBDLLHOOKSTRUCT *k) {
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
         UINT mods = 0, vk = 0;
-        if (!b->enabled || !b->hotkey || !*b->hotkey) continue;
+        if (!b->enabled || b->is_answer || !b->hotkey || !*b->hotkey) continue;
         if (!parse_hotkey(b->hotkey, &mods, &vk)) continue;
         if ((int)vk != physical_vk) continue;
         if (!hotkey_modifiers_match(mods)) continue;
@@ -558,7 +560,7 @@ static int fallback_bind_from_key(const KBDLLHOOKSTRUCT *k) {
     for (i = 0; i < g_config.bind_count && i < MAX_BINDS; i++) {
         Bind *b = &g_config.binds[i];
         UINT mods = 0, vk = 0;
-        if (!g_bindFallback[i] || !b->enabled || !b->hotkey || !*b->hotkey) continue;
+        if (!g_bindFallback[i] || !b->enabled || b->is_answer || !b->hotkey || !*b->hotkey) continue;
         if (!parse_hotkey(b->hotkey, &mods, &vk)) continue;
         if (k->vkCode != vk || !hotkey_modifiers_match(mods)) continue;
         return i;
@@ -1002,7 +1004,7 @@ void input_register_hotkeys(void) {
     if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) g_scannerFallback = 1;
     for (i = 0; i < g_config.bind_count && i < MAX_BINDS; i++) {
         Bind *b = &g_config.binds[i];
-        if (!b->enabled || !b->hotkey || !*b->hotkey) continue;
+        if (!b->enabled || b->is_answer || !b->hotkey || !*b->hotkey) continue;
         if (parse_hotkey(b->hotkey, &mods, &vk)) g_bindFallback[i] = 1;
     }
 }
@@ -1340,6 +1342,71 @@ static void send_tap_t(void) {
     send_vk('T');
 }
 
+static void paste_wide_text(const wchar_t *text) {
+    if (!text) return;
+    if (clipboard_set_text(text)) {
+        Sleep(35);
+        send_paste();
+        Sleep(180);
+    }
+}
+
+static void open_chat_for_sequence(void) {
+    if (g_chatMode) return;
+    send_tap_t();
+    Sleep(120);
+    g_chatMode = 1;
+    g_reportMode = 0;
+    g_cursorFree = 0;
+}
+
+/* Цепочка: каждая непустая строка — отдельный шаг.
+   @Ctrl+Alt+F1 — действие клавишами;
+   /команда — команда в чат;
+   обычный текст — сообщение в чат.
+   Чат-шаги отправляются по очереди с Enter. */
+static int execute_sequence(const char *value) {
+    const char *cursor = value ? value : "";
+    int steps = 0;
+    while (*cursor) {
+        const char *end = strchr(cursor, '\n');
+        size_t len = end ? (size_t)(end - cursor) : strlen(cursor);
+        char *line = (char *)xmalloc(len + 1);
+        char *trim = line;
+        size_t n;
+        memcpy(line, cursor, len);
+        line[len] = 0;
+        while (*trim == ' ' || *trim == '\t' || *trim == '\r') trim++;
+        n = strlen(trim);
+        while (n && (trim[n - 1] == '\r' || trim[n - 1] == '\t' || trim[n - 1] == ' ')) trim[--n] = 0;
+        if (*trim) {
+            if (*trim == '@') {
+                const char *combo = trim + 1;
+                while (*combo == ' ' || *combo == '\t') combo++;
+                if (input_validate_hotkey(combo)) {
+                    send_key_combo(combo);
+                    steps++;
+                    Sleep(140);
+                }
+            } else {
+                wchar_t *wide = utf8_to_wide(trim);
+                open_chat_for_sequence();
+                paste_wide_text(wide);
+                free(wide);
+                Sleep(60);
+                send_vk(VK_RETURN);
+                g_chatMode = 0;
+                steps++;
+                Sleep(180);
+            }
+        }
+        free(line);
+        if (!end) break;
+        cursor = end + 1;
+    }
+    return steps > 0;
+}
+
 static DWORD WINAPI exec_worker(LPVOID param) {
     ExecWorker *work = (ExecWorker *)param;
     Bind *b = &work->bind;
@@ -1363,6 +1430,14 @@ static DWORD WINAPI exec_worker(LPVOID param) {
         }
         if (!expanded) goto cleanup;
         value = utf8_to_wide(expanded);
+    }
+
+    if (b->type == ACTION_SEQUENCE) {
+        if (!input_is_game_active()) goto cleanup;
+        if (restore_clipboard) clipboard_backup_save(&backup);
+        execute_sequence(expanded);
+        if (restore_clipboard) clipboard_backup_restore(&backup);
+        goto cleanup;
     }
 
     if (work->report_click) {

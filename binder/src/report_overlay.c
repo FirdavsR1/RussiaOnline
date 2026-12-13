@@ -97,9 +97,9 @@ static int category_zone(const char *category) {
 }
 
 static int report_button_wanted(const Bind *b) {
-    if (!b->enabled || !b->show_in_reports) return 0;
-    /* В обращениях остаются кнопки быстрых ответов и команд. Админские
-       сокращения и дописки работают только в чате. */
+    /* Кнопки обращений — отдельный набор, а не отображение обычных
+       чат-биндов. Поэтому случайная клавиша бинда не создаёт кнопку. */
+    if (!b->is_answer || !b->enabled || !b->show_in_reports) return 0;
     if (b->type != ACTION_TEXT && b->type != ACTION_COMMAND) return 0;
     if (!b->value || !*b->value) return 0;
     return 1;

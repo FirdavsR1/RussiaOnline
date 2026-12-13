@@ -60,23 +60,21 @@ static NOTIFYICONDATAW g_tray;
 static int g_trayAdded;
 static int g_trayHintShown;
 static UINT g_taskbarCreatedMsg;
-static HWND g_categories;
 static HWND g_binds;
 static HWND g_answers;
 static HWND g_adminList;
 static HWND g_name;
 static HWND g_reportTitle;
-static HWND g_category;
 static HWND g_type;
-static HWND g_context;
 static HWND g_hotkey;
 static HWND g_triggers;
 static HWND g_value;
 static HWND g_enabled;
-static HWND g_openChat;
 static HWND g_sendEnter;
-static HWND g_triggerEnter;
-static HWND g_showReports;
+static HWND g_answerName;
+static HWND g_answerValue;
+static HWND g_answerZone;
+static HWND g_answerEnabled;
 static HWND g_status;
 static HWND g_gameStatus;
 static HWND g_toggleHotkey;
@@ -106,6 +104,8 @@ static int g_pendingTestBind = -1;
 static int g_pendingReportPreview;
 static int g_hotkeyConflict;
 static int g_togglePollDown;
+static void update_bind_type_ui(void);
+static void load_answer_editor(int index);
 static int hotkey_assignment_conflict(const char *hotkey, int bind_index, int is_toggle, int is_scanner, wchar_t *message, size_t cap);
 static void load_settings_controls(void);
 static HWND g_settingsStatus;
@@ -154,9 +154,9 @@ static HWND make_edit(HWND parent, int id, int x, int y, int w, int h, int multi
 }
 
 static HWND make_combo(HWND parent, int id, int x, int y, int w, int h) {
-    /* CBS_HASSTRINGS is required for owner-drawn combos: without it
-       CB_GETLBTEXT returns the item-data DWORD instead of the UTF-16 text,
-       which made «Тип» and «Контекст» render as random glyphs. */
+    /* CBS_HASSTRINGS обязателен для owner-drawn combo: без него
+       CB_GETLBTEXT возвращает item-data вместо UTF-16 текста, из-за чего
+       вместо русских названий рисовались случайные символы. */
     HWND ctl = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP |
         CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS | WS_VSCROLL,
         sx(x), sx(y), sx(w), sx(h), parent, (HMENU)(INT_PTR)id, g_hInst, NULL);
@@ -277,6 +277,12 @@ static void switch_page(int page) {
             if (g_pageControls[p][i]) ShowWindow(g_pageControls[p][i], p == page ? SW_SHOW : SW_HIDE);
         }
     }
+    if (page == 1 || page == 2) {
+        /* При возврате в раздел выбираем запись именно этого раздела:
+           g_currentBind мог остаться от кнопки/бинда другой страницы. */
+        ui_refresh_binds();
+    }
+    if (page == 1) update_bind_type_ui();
     InvalidateRect(g_hwnd, NULL, FALSE);
 }
 
@@ -334,8 +340,8 @@ static void parse_trigger_edit(Bind *b) {
 }
 
 static void set_editor_enabled(int enabled) {
-    HWND controls[] = {g_name, g_reportTitle, g_category, g_type, g_context, g_hotkey, g_triggers, g_value,
-        g_enabled, g_openChat, g_sendEnter, g_triggerEnter, g_showReports, g_captureBind,
+    HWND controls[] = {g_name, g_type, g_hotkey, g_triggers, g_value,
+        g_enabled, g_sendEnter, g_captureBind,
         GetDlgItem(g_hwnd, IDC_INSERT_STATIC), GetDlgItem(g_hwnd, IDC_SAVE), GetDlgItem(g_hwnd, IDC_TEST)};
     int i;
     for (i = 0; i < (int)(sizeof(controls) / sizeof(controls[0])); i++) {
@@ -343,30 +349,46 @@ static void set_editor_enabled(int enabled) {
     }
 }
 
+static void control_visible(HWND control, int visible) {
+    if (!control) return;
+    EnableWindow(control, visible);
+    ShowWindow(control, visible ? SW_SHOW : SW_HIDE);
+}
+
+static void update_bind_type_ui(void) {
+    int type;
+    int triggers;
+    int send_enter;
+    if (!g_type) return;
+    type = (int)SendMessageW(g_type, CB_GETCURSEL, 0, 0);
+    if (type < 0) type = ACTION_TEXT;
+    triggers = type == ACTION_TEXT || type == ACTION_ADMIN_STATIC;
+    send_enter = type == ACTION_TEXT || type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC;
+    control_visible(g_triggers, triggers);
+    control_visible(g_sendEnter, send_enter);
+    if (g_hwnd) InvalidateRect(g_hwnd, NULL, FALSE);
+}
+
 static void load_editor(int index) {
     Bind *b = config_bind_at(index);
     int i;
     g_refreshing = 1;
-    if (!b) {
+    if (!b || b->is_answer) {
         g_currentBind = -1;
-        SetWindowTextW(g_name, L"");
-        SetWindowTextW(g_reportTitle, L"");
-        SetWindowTextW(g_hotkey, L"");
-        SetWindowTextW(g_triggers, L"");
-        SetWindowTextW(g_value, L"");
-        SendMessageW(g_type, CB_SETCURSEL, 0, 0);
-        SendMessageW(g_context, CB_SETCURSEL, 0, 0);
+        if (g_name) SetWindowTextW(g_name, L"");
+        if (g_hotkey) SetWindowTextW(g_hotkey, L"");
+        if (g_triggers) SetWindowTextW(g_triggers, L"");
+        if (g_value) SetWindowTextW(g_value, L"");
+        if (g_type) SendMessageW(g_type, CB_SETCURSEL, 0, 0);
         set_editor_enabled(0);
         g_refreshing = 0;
+        update_bind_type_ui();
         return;
     }
     g_currentBind = index;
     set_editor_enabled(1);
     set_text_utf8(g_name, b->name);
-    set_text_utf8(g_reportTitle, b->report_title);
-    combo_set_utf8(g_category, b->category);
-    SendMessageW(g_type, CB_SETCURSEL, b->type >= 0 && b->type <= 3 ? b->type : 0, 0);
-    SendMessageW(g_context, CB_SETCURSEL, b->context >= 0 && b->context <= 3 ? b->context : 0, 0);
+    SendMessageW(g_type, CB_SETCURSEL, b->type >= 0 && b->type <= ACTION_SEQUENCE ? b->type : 0, 0);
     set_text_utf8(g_hotkey, b->hotkey);
     {
         size_t len = 1;
@@ -388,35 +410,29 @@ static void load_editor(int index) {
     }
     set_text_utf8(g_value, b->value);
     SendMessageW(g_enabled, BM_SETCHECK, b->enabled ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(g_openChat, BM_SETCHECK, b->open_chat ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_sendEnter, BM_SETCHECK, b->send_enter ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(g_triggerEnter, BM_SETCHECK, b->trigger_enter ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(g_showReports, BM_SETCHECK, b->show_in_reports ? BST_CHECKED : BST_UNCHECKED, 0);
     g_refreshing = 0;
+    update_bind_type_ui();
 }
 
 static int save_current_bind(void) {
     Bind *b = config_bind_at(g_currentBind);
-    char *name, *category, *hotkey, *value, *old_hotkey, *report_title;
-    int type, context;
-    if (!b) return 0;
+    char *name, *hotkey, *value, *old_hotkey;
+    int type;
+    if (!b || b->is_answer) return 0;
     g_hotkeyConflict = 0;
     old_hotkey = xstrdup(b->hotkey ? b->hotkey : "");
     name = get_text_utf8(g_name);
-    report_title = get_text_utf8(g_reportTitle);
-    category = combo_get_utf8(g_category);
     hotkey = get_text_utf8(g_hotkey);
     value = get_text_utf8(g_value);
     type = (int)SendMessageW(g_type, CB_GETCURSEL, 0, 0);
-    context = (int)SendMessageW(g_context, CB_GETCURSEL, 0, 0);
-    if (type < 0) type = ACTION_TEXT;
-    if (context < 0) context = 0;
+    if (type < 0 || type > ACTION_SEQUENCE) type = ACTION_TEXT;
     if (*hotkey) {
         char normalized[128];
         wchar_t conflict[512];
         if (!input_normalize_hotkey(hotkey, normalized, sizeof(normalized))) {
             ui_set_status(L"Сочетание не распознано. Пример: Ctrl + Alt + F1.");
-            free(name); free(report_title); free(category); free(hotkey); free(value); free(old_hotkey);
+            free(name); free(hotkey); free(value); free(old_hotkey);
             return 0;
         }
         free(hotkey);
@@ -425,7 +441,7 @@ static int save_current_bind(void) {
             ui_set_status(conflict);
             g_hotkeyConflict = 1;
             set_text_utf8(g_hotkey, old_hotkey);
-            free(name); free(report_title); free(category); free(hotkey); free(value); free(old_hotkey);
+            free(name); free(hotkey); free(value); free(old_hotkey);
             return 0;
         }
     }
@@ -438,22 +454,21 @@ static int save_current_bind(void) {
             set_text_utf8(g_value, value);
         }
     }
-    free(b->name); free(b->category); free(b->hotkey); free(b->value); free(b->report_title);
+    free(b->name); free(b->hotkey); free(b->value);
     b->name = name;
-    b->report_title = report_title;
-    b->category = category;
     b->hotkey = hotkey;
     b->value = value;
     b->type = type;
-    b->context = context;
-    b->only_reports = context == 1;
+    b->is_answer = 0;
+    b->show_in_reports = 0;
+    b->context = 3;
+    b->open_chat = type == ACTION_TEXT || type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC;
+    b->send_enter = (type == ACTION_TEXT || type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC)
+        && SendMessageW(g_sendEnter, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    b->trigger_enter = 0;
     b->enabled = SendMessageW(g_enabled, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    b->open_chat = SendMessageW(g_openChat, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    b->send_enter = SendMessageW(g_sendEnter, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    b->trigger_enter = SendMessageW(g_triggerEnter, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    b->show_in_reports = SendMessageW(g_showReports, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    if (type == ACTION_ADMIN_STATIC) b->open_chat = 1;
-    parse_trigger_edit(b);
+    if (type == ACTION_TEXT || type == ACTION_ADMIN_STATIC) parse_trigger_edit(b);
+    else clear_triggers(b);
     config_save();
     input_register_hotkeys();
     ui_refresh_binds();
@@ -512,7 +527,7 @@ static int hotkey_assignment_conflict(const char *hotkey, int bind_index, int is
     }
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
-        if (i == bind_index || !b->enabled || !b->hotkey || !*b->hotkey) continue;
+        if (i == bind_index || b->is_answer || !b->enabled || !b->hotkey || !*b->hotkey) continue;
         if (input_hotkey_equal(hotkey, b->hotkey)) {
             validation_message(message, cap, L"%ls уже назначено бинду «%ls»", hotkey, b->name, NULL);
             return 1;
@@ -541,12 +556,9 @@ static int validation_check(wchar_t *message, size_t cap) {
     }
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
+        if (b->is_answer) continue;
         if (b->enabled && (!b->name || !*b->name)) {
             _snwprintf(message, cap, L"У одного из биндов не заполнено название");
-            return 0;
-        }
-        if (b->enabled && (!b->category || !*b->category)) {
-            validation_message(message, cap, L"«%ls»: не выбрана категория", b->name, NULL, NULL);
             return 0;
         }
         if (b->hotkey && *b->hotkey && !input_validate_hotkey(b->hotkey)) {
@@ -589,11 +601,11 @@ static int validation_check(wchar_t *message, size_t cap) {
     }
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
-        if (!b->enabled) continue;
+        if (!b->enabled || b->is_answer) continue;
         for (j = i + 1; j < g_config.bind_count; j++) {
             Bind *o = &g_config.binds[j];
             int k, m;
-            if (!o->enabled) continue;
+            if (!o->enabled || o->is_answer) continue;
             if (b->hotkey && o->hotkey && *b->hotkey && *o->hotkey && input_hotkey_equal(b->hotkey, o->hotkey)) {
                 validation_message(message, cap, L"Конфликт клавиши %ls: «%ls» и «%ls»", b->hotkey, b->name, o->name);
                 return 0;
@@ -626,7 +638,7 @@ static void save_all(void) {
     }
     config_save();
     input_register_hotkeys();
-    ui_set_status(L"Сохранено. Сочетания, сокращения и кнопки обновлены.");
+    ui_set_status(L"Сохранено. Бинды обновлены.");
 }
 
 static int read_int_control(HWND hwnd, int fallback, int min_value, int max_value) {
@@ -723,70 +735,64 @@ void ui_set_status(const wchar_t *text) {
 }
 
 void ui_refresh_categories(void) {
-    int old = g_categories ? (int)SendMessageW(g_categories, LB_GETCURSEL, 0, 0) : 0;
-    int i;
-    if (!g_categories) return;
-    g_refreshing = 1;
-    SendMessageW(g_categories, LB_RESETCONTENT, 0, 0);
-    for (i = 0; i < g_config.category_count; i++) {
-        wchar_t *w = utf8_to_wide(g_config.categories[i]);
-        int row = (int)SendMessageW(g_categories, LB_ADDSTRING, 0, (LPARAM)w);
-        SendMessageW(g_categories, LB_SETITEMDATA, row, i);
-        free(w);
-    }
-    if (old < 0 || old >= g_config.category_count) old = 0;
-    if (g_config.category_count) SendMessageW(g_categories, LB_SETCURSEL, old, 0);
-    g_refreshing = 0;
+    /* Категории остались только как служебное поле зон кнопок в JSON.
+       В интерфейсе биндов их больше нет. */
     ui_refresh_binds();
 }
 
 void ui_refresh_binds(void) {
-    int cat = g_categories ? (int)SendMessageW(g_categories, LB_GETCURSEL, 0, 0) : -1;
-    const char *category = cat >= 0 && cat < g_config.category_count ? g_config.categories[cat] : NULL;
     int i;
-    if (!g_binds) return;
+    if (!g_binds && !g_answers) return;
     g_refreshing = 1;
-    SendMessageW(g_binds, LB_RESETCONTENT, 0, 0);
-    for (i = 0; i < g_config.bind_count; i++) {
-        Bind *b = &g_config.binds[i];
-        wchar_t *name, *detail;
-        wchar_t line[512];
-        int row;
-        if (category && (!b->category || strcmp(category, b->category) != 0)) continue;
-        name = utf8_to_wide(b->name ? b->name : "Бинд");
-        detail = utf8_to_wide((b->hotkey && *b->hotkey) ? b->hotkey :
-            (b->trigger_count ? b->triggers[0] : "без клавиши"));
-        _snwprintf(line, 512, L"%ls%ls\n%ls", b->enabled ? L"" : L"[выкл] ", name, detail);
-        row = (int)SendMessageW(g_binds, LB_ADDSTRING, 0, (LPARAM)line);
-        SendMessageW(g_binds, LB_SETITEMDATA, row, i);
-        free(name); free(detail);
+    if (g_binds) {
+        SendMessageW(g_binds, LB_RESETCONTENT, 0, 0);
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            const wchar_t *kind;
+            wchar_t *name, *detail;
+            wchar_t line[512];
+            int row;
+            if (b->is_answer) continue;
+            if (b->type == ACTION_COMMAND) kind = L"КОМАНДА";
+            else if (b->type == ACTION_KEYS) kind = L"ДЕЙСТВИЕ";
+            else if (b->type == ACTION_ADMIN_STATIC) kind = L"STATIC ID";
+            else if (b->type == ACTION_SEQUENCE) kind = L"ЦЕПОЧКА";
+            else kind = L"ТЕКСТ В ЧАТ";
+            name = utf8_to_wide(b->name ? b->name : "Бинд");
+            detail = utf8_to_wide((b->hotkey && *b->hotkey) ? b->hotkey :
+                (b->trigger_count ? b->triggers[0] : "без клавиши"));
+            _snwprintf(line, 512, L"%ls%ls\n%ls · %ls", b->enabled ? L"" : L"[выкл] ", name, kind, detail);
+            row = (int)SendMessageW(g_binds, LB_ADDSTRING, 0, (LPARAM)line);
+            SendMessageW(g_binds, LB_SETITEMDATA, row, i);
+            free(name); free(detail);
+        }
     }
     if (g_answers) {
         SendMessageW(g_answers, LB_RESETCONTENT, 0, 0);
         for (i = 0; i < g_config.bind_count; i++) {
             Bind *b = &g_config.binds[i];
-            wchar_t *name, *cat;
+            wchar_t *cat;
+            wchar_t title[160];
             wchar_t line[512];
+            const wchar_t *zone;
             int row;
-            if (b->type != ACTION_TEXT && b->type != ACTION_COMMAND) continue;
-            if (!b->value || !*b->value) continue;
-            {
-                wchar_t title[160];
-                config_bind_short_title(b, title, 160);
-                if (title[0]) {
-                    name = (wchar_t *)xmalloc((wcslen(title) + 1) * sizeof(wchar_t));
-                    wcscpy(name, title);
-                } else {
-                    name = utf8_to_wide(b->name ? b->name : "Ответ");
-                }
+            if (!b->is_answer) continue;
+            config_bind_short_title(b, title, 160);
+            if (!title[0]) {
+                wchar_t *name = utf8_to_wide(b->name ? b->name : "Ответ");
+                wcsncpy(title, name, 159); title[159] = 0;
+                free(name);
             }
             cat = utf8_to_wide(b->category ? b->category : "");
+            if (wcsstr(cat, L"Персонаж") || wcsstr(cat, L"персонаж")) zone = L"ПЕРСОНАЖ";
+            else if (wcsstr(cat, L"Задан") || wcsstr(cat, L"задан")) zone = L"ЗАДАНИЯ";
+            else zone = L"ОБРАЩЕНИЕ";
             _snwprintf(line, 512, L"%ls%ls%ls\n%ls · %ls", b->enabled ? L"" : L"[выкл] ",
-                b->show_in_reports ? L"" : L"[скрыта] ", name,
-                b->show_in_reports ? L"НА ПАНЕЛИ" : L"СКРЫТА", cat);
+                b->show_in_reports ? L"" : L"[скрыта] ", title, zone,
+                b->show_in_reports ? L"НА ПАНЕЛИ" : L"СКРЫТА");
             row = (int)SendMessageW(g_answers, LB_ADDSTRING, 0, (LPARAM)line);
             SendMessageW(g_answers, LB_SETITEMDATA, row, i);
-            free(name); free(cat);
+            free(cat);
         }
     }
     if (g_adminList) {
@@ -796,7 +802,7 @@ void ui_refresh_binds(void) {
             wchar_t *name, *trigger;
             wchar_t line[512];
             int row;
-            if (b->type != ACTION_ADMIN_STATIC) continue;
+            if (b->is_answer || b->type != ACTION_ADMIN_STATIC) continue;
             name = utf8_to_wide(b->name ? b->name : "Команда");
             trigger = utf8_to_wide(b->trigger_count ? b->triggers[0] : "без сокращения");
             _snwprintf(line, 512, L"%ls\n%ls", name, trigger);
@@ -806,31 +812,37 @@ void ui_refresh_binds(void) {
         }
     }
     g_refreshing = 0;
-    if (SendMessageW(g_binds, LB_GETCOUNT, 0, 0) > 0) {
+    if (g_currentPage == 2 && g_answers) {
+        select_list_data(g_answers, g_currentBind);
+        if (SendMessageW(g_answers, LB_GETCURSEL, 0, 0) < 0 && SendMessageW(g_answers, LB_GETCOUNT, 0, 0) > 0) {
+            SendMessageW(g_answers, LB_SETCURSEL, 0, 0);
+        }
+        load_answer_editor(selected_list_data(g_answers));
+    } else if (g_binds) {
         select_list_data(g_binds, g_currentBind);
-        if (SendMessageW(g_binds, LB_GETCURSEL, 0, 0) < 0) SendMessageW(g_binds, LB_SETCURSEL, 0, 0);
+        if (SendMessageW(g_binds, LB_GETCURSEL, 0, 0) < 0 && SendMessageW(g_binds, LB_GETCOUNT, 0, 0) > 0) {
+            SendMessageW(g_binds, LB_SETCURSEL, 0, 0);
+        }
         load_editor(selected_list_data(g_binds));
-    } else {
-        load_editor(-1);
     }
 }
 
 void ui_edit_bind(int index) {
     Bind *b = config_bind_at(index);
-    int cat;
     if (!b) return;
     ui_show();
-    switch_page(1);
-    for (cat = 0; cat < g_config.category_count; cat++) {
-        if (b->category && g_config.categories[cat] && strcmp(g_config.categories[cat], b->category) == 0) {
-            SendMessageW(g_categories, LB_SETCURSEL, cat, 0);
-            break;
-        }
-    }
     g_currentBind = index;
-    ui_refresh_binds();
-    select_list_data(g_binds, index);
-    load_editor(index);
+    if (b->is_answer) {
+        switch_page(2);
+        ui_refresh_binds();
+        select_list_data(g_answers, index);
+        load_answer_editor(index);
+    } else {
+        switch_page(1);
+        ui_refresh_binds();
+        select_list_data(g_binds, index);
+        load_editor(index);
+    }
 }
 
 static void refresh_scan_history(void) {
@@ -969,125 +981,160 @@ static int prompt_text(HWND parent, const wchar_t *title, const wchar_t *initial
     return 0;
 }
 
-static void add_category_ui(void) {
-    wchar_t name[128];
-    if (prompt_text(g_hwnd, L"Новая категория", L"", name, 128) && *name) {
-        char *u = wide_to_utf8(name);
-        int index = config_add_category(u);
-        free(u);
-        ui_refresh_categories();
-        if (index >= 0) SendMessageW(g_categories, LB_SETCURSEL, index, 0);
-        ui_refresh_binds();
-    }
+static int answer_zone_from_bind(const Bind *b) {
+    const char *category = b && b->category ? b->category : "";
+    if (strstr(category, "Персонаж") || strstr(category, "персонаж")) return 1;
+    if (strstr(category, "Задан") || strstr(category, "задан")) return 2;
+    return 0;
 }
 
-static void rename_category_ui(void) {
-    int index = (int)SendMessageW(g_categories, LB_GETCURSEL, 0, 0);
-    wchar_t old[128], name[128];
-    if (index < 0 || index >= g_config.category_count) return;
-    {
-        wchar_t *w = utf8_to_wide(g_config.categories[index]);
-        wcsncpy(old, w, 127); old[127] = 0; free(w);
-    }
-    if (prompt_text(g_hwnd, L"Переименовать категорию", old, name, 128) && *name) {
-        char *u = wide_to_utf8(name);
-        config_rename_category(index, u);
-        free(u);
-        ui_refresh_categories();
-        SendMessageW(g_categories, LB_SETCURSEL, index, 0);
-        ui_refresh_binds();
-    }
+static const char *answer_zone_category(int zone) {
+    if (zone == 1) return "Персонаж";
+    if (zone == 2) return "Задания";
+    return "Быстрые ответы";
 }
 
-static void delete_category_ui(void) {
-    int index = (int)SendMessageW(g_categories, LB_GETCURSEL, 0, 0);
-    if (index < 0 || index >= g_config.category_count) return;
-    if (MessageBoxW(g_hwnd, L"Удалить категорию вместе со всеми её биндами?", L"Russia Online Binder",
-        MB_YESNO | MB_ICONWARNING) == IDYES) {
-        config_delete_category(index);
+static void load_answer_editor(int index) {
+    Bind *b = config_bind_at(index);
+    HWND controls[] = {g_answerName, g_reportTitle, g_answerZone, g_answerValue, g_answerEnabled,
+        GetDlgItem(g_hwnd, IDC_SAVE_ANSWER)};
+    int enabled = b && b->is_answer;
+    int i;
+    for (i = 0; i < (int)(sizeof(controls) / sizeof(controls[0])); i++) {
+        if (controls[i]) EnableWindow(controls[i], enabled);
+    }
+    if (!enabled) {
+        if (g_answerName) SetWindowTextW(g_answerName, L"");
+        if (g_reportTitle) SetWindowTextW(g_reportTitle, L"");
+        if (g_answerValue) SetWindowTextW(g_answerValue, L"");
+        if (g_answerZone) SendMessageW(g_answerZone, CB_SETCURSEL, 0, 0);
+        if (g_answerEnabled) SendMessageW(g_answerEnabled, BM_SETCHECK, BST_UNCHECKED, 0);
+        return;
+    }
+    g_currentBind = index;
+    set_text_utf8(g_answerName, b->name);
+    set_text_utf8(g_reportTitle, b->report_title);
+    set_text_utf8(g_answerValue, b->value);
+    SendMessageW(g_answerZone, CB_SETCURSEL, answer_zone_from_bind(b), 0);
+    SendMessageW(g_answerEnabled, BM_SETCHECK, b->enabled ? BST_CHECKED : BST_UNCHECKED, 0);
+}
+
+static int save_current_answer(void) {
+    int index = g_answers ? selected_list_data(g_answers) : g_currentBind;
+    Bind *b = config_bind_at(index);
+    char *name, *title, *value;
+    int zone;
+    if (!b || !b->is_answer) return 0;
+    name = get_text_utf8(g_answerName);
+    title = get_text_utf8(g_reportTitle);
+    value = get_text_utf8(g_answerValue);
+    zone = (int)SendMessageW(g_answerZone, CB_GETCURSEL, 0, 0);
+    if (zone < 0 || zone > 2) zone = 0;
+    if (!*value) {
+        ui_set_status(L"Введите текст, который кнопка вставит в поле ответа.");
+        SetFocus(g_answerValue);
+        free(name); free(title); free(value);
+        return 0;
+    }
+    free(b->name); free(b->report_title); free(b->value); free(b->category);
+    if (*name) b->name = name;
+    else { b->name = xstrdup("Ответ"); free(name); }
+    b->report_title = title;
+    b->value = value;
+    b->category = xstrdup(answer_zone_category(zone));
+    b->type = ACTION_TEXT;
+    b->is_answer = 1;
+    b->enabled = SendMessageW(g_answerEnabled, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    b->context = 2;
+    b->open_chat = 0;
+    b->send_enter = 0;
+    b->trigger_enter = 0;
+    config_save();
+    ui_refresh_binds();
+    select_list_data(g_answers, index);
+    load_answer_editor(index);
+    ui_set_status(L"Кнопка обращения сохранена отдельно от биндов.");
+    return 1;
+}
+
+static void add_answer_ui(int zone) {
+    int index = config_create_answer(zone);
+    if (index < 0) return;
+    g_currentBind = index;
+    switch_page(2);
+    ui_refresh_binds();
+    select_list_data(g_answers, index);
+    load_answer_editor(index);
+    SetFocus(g_answerName);
+    ui_set_status(L"Новая кнопка: укажите название и текст, затем сохраните.");
+}
+
+static void delete_answer_ui(void) {
+    int index = g_answers ? selected_list_data(g_answers) : g_currentBind;
+    Bind *b = config_bind_at(index);
+    if (!b || !b->is_answer) return;
+    if (MessageBoxW(g_hwnd, L"Удалить выбранную кнопку обращения?", L"Russia Online Binder",
+        MB_YESNO | MB_ICONQUESTION) == IDYES) {
+        config_delete_bind(index);
         g_currentBind = -1;
-        ui_refresh_categories();
-        input_register_hotkeys();
+        ui_refresh_binds();
     }
 }
 
-static const char *category_for_type(int type) {
-    if (type == ACTION_TEXT) return "Быстрые ответы";
-    if (type == ACTION_ADMIN_STATIC) return "Админ · Static ID";
-    if (type == ACTION_KEYS) return "Свои бинды";
-    return "Игровые команды";
-}
-
-static void ensure_category(const char *name) {
-    int i;
-    for (i = 0; i < g_config.category_count; i++) {
-        if (strcmp(g_config.categories[i], name) == 0) return;
-    }
-    config_add_category(name);
-    ui_refresh_categories();
-}
-
-static void select_category_name(const char *name) {
-    int i;
-    for (i = 0; i < g_config.category_count; i++) {
-        if (strcmp(g_config.categories[i], name) == 0) {
-            SendMessageW(g_categories, LB_SETCURSEL, i, 0);
-            return;
-        }
-    }
+static void toggle_answer_ui(void) {
+    int index = selected_list_data(g_answers);
+    Bind *b = config_bind_at(index);
+    if (!b || !b->is_answer) return;
+    b->show_in_reports = !b->show_in_reports;
+    config_save();
+    ui_refresh_binds();
+    select_list_data(g_answers, index);
+    load_answer_editor(index);
+    ui_set_status(b->show_in_reports ? L"Кнопка возвращена на панель." : L"Кнопка убрана с панели.");
 }
 
 static void add_bind_ui(int type) {
-    const char *category = category_for_type(type);
-    int index;
-    ensure_category(category);
-    index = config_create_bind(type, category);
+    int index = config_create_bind(type, NULL);
     if (index < 0) return;
     g_currentBind = index;
-    select_category_name(category);
+    switch_page(1);
     ui_refresh_binds();
     select_list_data(g_binds, index);
     load_editor(index);
-    save_current_bind();
-    switch_page(1);
     SetFocus(g_name);
 }
 
 static void add_bind_in_current_category(void) {
-    int cat = (int)SendMessageW(g_categories, LB_GETCURSEL, 0, 0);
-    const char *category = cat >= 0 && cat < g_config.category_count ? g_config.categories[cat] : NULL;
-    int index = config_create_bind(ACTION_TEXT, category);
-    if (index < 0) return;
-    g_currentBind = index;
-    ui_refresh_binds();
-    select_list_data(g_binds, index);
-    load_editor(index);
-    switch_page(1);
-    SetFocus(g_name);
+    add_bind_ui(ACTION_TEXT);
 }
 
 static void add_category_bind_ui(const char *category, const char *name) {
+    int zone = 0;
     int index;
-    ensure_category(category);
-    index = config_create_bind(ACTION_TEXT, category);
+    Bind *b;
+    if (category && strstr(category, "Персонаж")) zone = 1;
+    else if (category && strstr(category, "Задан")) zone = 2;
+    index = config_create_answer(zone);
     if (index < 0) return;
-    {
-        Bind *b = config_bind_at(index);
+    b = config_bind_at(index);
+    if (name && *name) {
         free(b->name);
         b->name = xstrdup(name);
+        config_save();
     }
     g_currentBind = index;
-    select_category_name(category);
-    config_save();
+    switch_page(2);
     ui_refresh_binds();
-    select_list_data(g_binds, index);
-    load_editor(index);
-    switch_page(1);
-    SetFocus(g_name);
+    select_list_data(g_answers, index);
+    load_answer_editor(index);
+    SetFocus(g_answerName);
 }
 
 static void delete_bind_ui(void) {
+    Bind *b;
     if (g_currentBind < 0) return;
+    b = config_bind_at(g_currentBind);
+    if (b && b->is_answer) { delete_answer_ui(); return; }
     if (MessageBoxW(g_hwnd, L"Удалить выбранный бинд?", L"Russia Online Binder",
         MB_YESNO | MB_ICONQUESTION) == IDYES) {
         config_delete_bind(g_currentBind);
@@ -1626,7 +1673,9 @@ static void paint_ui(HWND hwnd, HDC dc) {
     draw_text(dc, L"× — в трей · выход в меню трея", 28, 738, 192, 754, g_fontSmall, COL_MUTED,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-    for (i = 0; i < g_config.bind_count; i++) if (g_config.binds[i].enabled) bindCount++;
+    for (i = 0; i < g_config.bind_count; i++) {
+        if (!g_config.binds[i].is_answer && g_config.binds[i].enabled) bindCount++;
+    }
 
     if (g_currentPage == 0) {
         paint_header(dc, L"Обзор", L"ВСЁ НЕОБХОДИМОЕ ДЛЯ РАБОТЫ В ОБРАЩЕНИЯХ — В ОДНОМ ОКНЕ");
@@ -1654,7 +1703,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         paint_card(dc, CONTENT_X, 244, 850, 438, L"БЫСТРЫЙ СТАРТ");
         paint_card(dc, 866, 244, CONTENT_R, 438, L"СТАТУС СИСТЕМЫ");
         draw_text(dc, L"1", CONTENT_X + 20, 282, CONTENT_X + 52, 316, g_fontBold, COL_ACCENT_HOT, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"Настройте ответы, категории и сочетания клавиш", CONTENT_X + 62, 280, 828, 316,
+        draw_text(dc, L"Настройте чат-бинды и отдельные кнопки обращений", CONTENT_X + 62, 280, 828, 316,
             g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"2", CONTENT_X + 20, 326, CONTENT_X + 52, 360, g_fontBold, COL_ACCENT_HOT, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"В GTA нажмите 4 — появятся отдельные кнопки ответов", CONTENT_X + 62, 324, 828, 360,
@@ -1675,24 +1724,37 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"Все настройки доступны в интерфейсе. Скрытых параметров в config.json не требуется.",
             CONTENT_X + 18, 642, CONTENT_R - 18, 668, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (g_currentPage == 1) {
-        paint_header(dc, L"Бинды", L"КАТЕГОРИИ · ТЕКСТ · КОМАНДЫ · СОЧЕТАНИЯ С МОДИФИКАТОРАМИ");
-        paint_card(dc, CONTENT_X, 126, 432, 722, L"КАТЕГОРИИ");
-        paint_card(dc, 448, 126, 724, 722, L"БИНДЫ");
-        paint_card(dc, 740, 126, CONTENT_R, 722, L"РЕДАКТОР");
-        draw_text(dc, L"НАЗВАНИЕ БИНДА", 758, 166, 950, 184, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"НА КНОПКЕ · ПУСТО = ИЗ ТЕКСТА", 972, 166, 1200, 184, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"КАТЕГОРИЯ", 758, 226, 1200, 244, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"ТИП ДЕЙСТВИЯ", 758, 286, 952, 304, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"КОНТЕКСТ", 966, 286, 1200, 304, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"СОЧЕТАНИЕ КЛАВИШ", 758, 346, 1200, 364, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"СОКРАЩЕНИЯ · ПО ОДНОМУ В СТРОКЕ", 758, 404, 1200, 422, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"ТЕКСТ / КОМАНДА / ШАБЛОН", 758, 496, 1058, 514, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"{static} — Static ID · {clipboard} — буфер · {time} / {date}",
-            242, 724, 1216, 744, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        int type = g_type ? (int)SendMessageW(g_type, CB_GETCURSEL, 0, 0) : ACTION_TEXT;
+        paint_header(dc, L"Бинды", L"ТОЛЬКО ЧАТ И ДЕЙСТВИЯ · КНОПКИ ОБРАЩЕНИЙ В ОТДЕЛЬНОМ РАЗДЕЛЕ");
+        paint_card(dc, CONTENT_X, 126, 724, 722, L"СПИСОК БИНДОВ");
+        paint_card(dc, 740, 126, CONTENT_R, 722, L"РЕДАКТОР БИНДА");
+        draw_text(dc, L"НАЗВАНИЕ", 758, 166, 1200, 184, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"ТИП", 758, 226, 1200, 244, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"СОЧЕТАНИЕ КЛАВИШ · НЕОБЯЗАТЕЛЬНО", 758, 286, 1200, 304,
+            g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        if (type == ACTION_TEXT || type == ACTION_ADMIN_STATIC) {
+            draw_text(dc, L"СОКРАЩЕНИЯ В ЧАТЕ · ПО ОДНОМУ В СТРОКЕ", 758, 346, 1200, 364,
+                g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        }
+        draw_text(dc, type == ACTION_KEYS ? L"СОЧЕТАНИЕ ДЕЙСТВИЯ"
+            : (type == ACTION_SEQUENCE ? L"ШАГИ ЦЕПОЧКИ · КАЖДАЯ СТРОКА ОТДЕЛЬНО" : L"ТЕКСТ / КОМАНДА"),
+            758, 430, 1058, 448, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        if (type == ACTION_SEQUENCE) {
+            draw_text(dc, L"Каждая строка — шаг: @Ctrl+Shift+F1 — клавиши, /команда — команда в чат, обычный текст — сообщение. Шаги выполняются сверху вниз.",
+                758, 608, 1198, 666, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        } else if (type == ACTION_KEYS) {
+            draw_text(dc, L"Пример: Ctrl+Shift+F1. Действие срабатывает только в активной GTA и не открывает чат.",
+                758, 608, 1198, 666, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        } else {
+            draw_text(dc, L"{static} — Static ID · {clipboard} — буфер · {time} / {date}. Команды отправляются в чат по очереди только в типе «Цепочка».",
+                758, 608, 1198, 666, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        }
+        draw_text(dc, L"Бинд не создаёт кнопку в обращениях. Для этого используйте отдельный раздел «Кнопки обращений».",
+            260, 724, 706, 744, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (g_currentPage == 2) {
-        paint_header(dc, L"Кнопки обращений", L"ОТДЕЛЬНЫЕ КНОПКИ В ИГРЕ · БЕЗ ДОПИСЫВАНИЯ ТЕКСТА И БЕЗ НАЧАЛЬНОГО !");
+        paint_header(dc, L"Кнопки обращений", L"ОТДЕЛЬНО ОТ БИНДОВ · КЛИК ПО ПОЛЮ → ВСТАВКА · ENTER НЕ НАЖИМАЕТСЯ");
         paint_card(dc, CONTENT_X, 126, 718, 722, L"КАК ЭТО ВЫГЛЯДИТ В GTA");
-        paint_card(dc, 734, 126, CONTENT_R, 722, L"КНОПКИ В РАЗДЕЛЕ «ОБРАЩЕНИЕ»");
+        paint_card(dc, 734, 126, CONTENT_R, 722, L"КНОПКИ · ОТДЕЛЬНЫЙ СПИСОК");
         draw_text(dc, L"После 4 поверх игры появятся только отдельные кнопки:", CONTENT_X + 18, 162, 698, 188,
             g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ПЕРСОНАЖ", CONTENT_X + 24, 206, 370, 230, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1786,7 +1848,7 @@ static void paint_window_buffered(HWND hwnd) {
 
 static void create_home_page(HWND hwnd) {
     g_buildingPage = 0;
-    make_button(hwnd, L"+  Быстрый ответ", IDC_NEW_TEXT, 260, 532, 196, 34);
+    make_button(hwnd, L"+  Кнопка обращения", IDC_ADD_ANSWER, 260, 532, 196, 34);
     make_button(hwnd, L"+  Команда", IDC_NEW_COMMAND, 472, 532, 196, 34);
     make_button(hwnd, L"+  Сочетание", IDC_NEW_KEYS, 684, 532, 196, 34);
     make_button(hwnd, L"+  Наказание", IDC_NEW_ADMIN, 896, 532, 196, 34);
@@ -1797,44 +1859,30 @@ static void create_home_page(HWND hwnd) {
 
 static void create_binds_page(HWND hwnd) {
     g_buildingPage = 1;
-    g_categories = make_list(hwnd, IDC_CATEGORIES, 260, 162, 154, 474);
-    g_binds = make_list(hwnd, IDC_BINDS, 466, 162, 240, 474);
-    make_button(hwnd, L"+", IDC_ADD_CAT, 260, 648, 42, 28);
-    make_button(hwnd, L"Имя", IDC_REN_CAT, 308, 648, 68, 28);
-    make_button(hwnd, L"×", IDC_DEL_CAT, 382, 648, 32, 28);
-    make_button(hwnd, L"+  Добавить", IDC_ADD_BIND, 466, 648, 116, 28);
-    make_button(hwnd, L"Удалить", IDC_DEL_BIND, 588, 648, 118, 28);
-    make_label(hwnd, L"Три типа быстрых действий создаются на «Обзоре». Здесь можно изменить любой.",
-        466, 684, 240, 30, g_fontSmall);
+    g_binds = make_list(hwnd, IDC_BINDS, 260, 162, 446, 474);
+    make_button(hwnd, L"+  Добавить", IDC_ADD_BIND, 260, 648, 224, 28);
+    make_button(hwnd, L"Удалить", IDC_DEL_BIND, 494, 648, 212, 28);
+    make_label(hwnd, L"Кнопки обращений настраиваются в отдельном разделе слева.",
+        260, 684, 446, 30, g_fontSmall);
 
-    g_name = make_edit(hwnd, IDC_NAME, 758, 186, 198, 28, 0);
-    g_reportTitle = make_edit(hwnd, IDC_REPORT_TITLE, 972, 186, 226, 28, 0);
-    g_category = make_combo(hwnd, IDC_CATEGORY, 758, 246, 440, 180);
-    g_type = make_combo(hwnd, IDC_TYPE, 758, 306, 198, 180);
-    g_context = make_combo(hwnd, IDC_CONTEXT, 972, 306, 226, 180);
-    g_hotkey = make_edit(hwnd, IDC_HOTKEY, 758, 366, 264, 28, 0);
-    g_captureBind = make_button(hwnd, L"Назначить", IDC_CAPTURE_BIND, 1032, 366, 166, 28);
-    g_triggers = make_edit(hwnd, IDC_TRIGGERS, 758, 424, 440, 56, 1);
-    g_value = make_edit(hwnd, IDC_VALUE, 758, 516, 440, 74, 1);
-    make_button(hwnd, L"+ {static}", IDC_INSERT_STATIC, 1076, 490, 122, 22);
-    g_enabled = make_check(hwnd, L"Бинд включён", IDC_ENABLED, 758, 600, 200, 22);
-    g_openChat = make_check(hwnd, L"Открывать чат", IDC_OPENCHAT, 972, 600, 226, 22);
-    g_sendEnter = make_check(hwnd, L"Enter после вставки", IDC_SENDENTER, 758, 626, 200, 22);
-    g_triggerEnter = make_check(hwnd, L"Enter после замены", IDC_TRIGGER_ENTER, 972, 626, 226, 22);
-    g_showReports = make_check(hwnd, L"Отдельная кнопка в обращениях", IDC_REPORT_BUTTON, 758, 652, 440, 22);
+    g_name = make_edit(hwnd, IDC_NAME, 758, 186, 440, 28, 0);
+    g_type = make_combo(hwnd, IDC_TYPE, 758, 246, 440, 180);
+    g_hotkey = make_edit(hwnd, IDC_HOTKEY, 758, 306, 264, 28, 0);
+    g_captureBind = make_button(hwnd, L"Назначить", IDC_CAPTURE_BIND, 1032, 306, 166, 28);
+    g_triggers = make_edit(hwnd, IDC_TRIGGERS, 758, 366, 440, 56, 1);
+    g_value = make_edit(hwnd, IDC_VALUE, 758, 450, 440, 110, 1);
+    make_button(hwnd, L"+ {static}", IDC_INSERT_STATIC, 1076, 424, 122, 22);
+    g_enabled = make_check(hwnd, L"Бинд включён", IDC_ENABLED, 758, 574, 200, 22);
+    g_sendEnter = make_check(hwnd, L"Enter после отправки", IDC_SENDENTER, 972, 574, 226, 22);
     make_button(hwnd, L"Проверить", IDC_TEST, 758, 682, 132, 28);
     make_button(hwnd, L"Сохранить и проверить", IDC_SAVE, 900, 682, 298, 28);
 
-    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Текст / сообщение");
-    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Игровая команда");
-    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Комбинация клавиш");
-    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Админ-команда со Static ID");
-    SendMessageW(g_context, CB_ADDSTRING, 0, (LPARAM)L"Везде в игре");
-    SendMessageW(g_context, CB_ADDSTRING, 0, (LPARAM)L"Только в обращениях");
-    SendMessageW(g_context, CB_ADDSTRING, 0, (LPARAM)L"Только в чате");
-    SendMessageW(g_context, CB_ADDSTRING, 0, (LPARAM)L"Вне чата и обращений");
+    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Текст в чат");
+    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Команда в чат");
+    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Действие · клавиши");
+    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Команда · {static}");
+    SendMessageW(g_type, CB_ADDSTRING, 0, (LPARAM)L"Цепочка · чат / клавиши");
     SendMessageW(g_type, CB_SETCURSEL, 0, 0);
-    SendMessageW(g_context, CB_SETCURSEL, 0, 0);
 }
 
 static void create_answers_page(HWND hwnd) {
@@ -1846,16 +1894,31 @@ static void create_answers_page(HWND hwnd) {
     g_reportHintsAnswers = make_check(hwnd, L"Показывать подсказки на панелях", IDC_REPORT_HINTS, 260, 496, 430, 24);
     make_button(hwnd, L"Сохранить оформление", IDC_SAVE_APPEARANCE, 260, 536, 210, 30);
     make_button(hwnd, L"Показать превью", IDC_TEST_REPORT, 486, 536, 210, 30);
-    make_button(hwnd, L"Перейти к настройкам", IDC_GO_SETTINGS, 260, 580, 210, 28);
-    make_button(hwnd, L"Двигать / размер", IDC_EDIT_LAYOUT, 486, 580, 210, 28);
+    make_button(hwnd, L"Двигать / размер", IDC_EDIT_LAYOUT, 260, 580, 210, 28);
+    make_button(hwnd, L"Перейти к настройкам", IDC_GO_SETTINGS, 486, 580, 210, 28);
 
-    g_answers = make_list(hwnd, IDC_ANSWER_LIST, 752, 162, 446, 374);
-    make_button(hwnd, L"Убрать / вернуть кнопку", IDC_ANSWER_TOGGLE, 752, 548, 220, 28);
-    make_button(hwnd, L"Редактировать", IDC_ANSWER_EDIT, 984, 548, 214, 28);
-    make_button(hwnd, L"+  Быстрый ответ", IDC_NEW_TEXT, 752, 592, 220, 30);
-    make_button(hwnd, L"+  Кнопка «Персонаж»", IDC_NEW_CHARACTER, 984, 592, 214, 30);
-    make_button(hwnd, L"+  Кнопка «Задания»", IDC_NEW_TASK, 752, 636, 220, 30);
-    make_button(hwnd, L"Обновить список", IDC_SAVE_APPEARANCE, 984, 636, 214, 30);
+    g_answers = make_list(hwnd, IDC_ANSWER_LIST, 752, 162, 446, 190);
+    make_button(hwnd, L"Скрыть / вернуть", IDC_ANSWER_TOGGLE, 752, 362, 140, 28);
+    make_button(hwnd, L"Удалить", IDC_DEL_ANSWER, 902, 362, 130, 28);
+    make_button(hwnd, L"+  Кнопка", IDC_ADD_ANSWER, 1042, 362, 156, 28);
+
+    make_label(hwnd, L"НАЗВАНИЕ", 752, 400, 220, 18, g_fontCaption);
+    g_answerName = make_edit(hwnd, IDC_NAME, 752, 420, 220, 28, 0);
+    make_label(hwnd, L"ТЕКСТ НА КНОПКЕ · НЕОБЯЗАТЕЛЬНО", 984, 400, 214, 18, g_fontCaption);
+    g_reportTitle = make_edit(hwnd, IDC_REPORT_TITLE, 984, 420, 214, 28, 0);
+
+    make_label(hwnd, L"ГДЕ ПОКАЗЫВАТЬ", 752, 458, 220, 18, g_fontCaption);
+    g_answerZone = make_combo(hwnd, IDC_ANSWER_ZONE, 752, 478, 220, 150);
+    SendMessageW(g_answerZone, CB_ADDSTRING, 0, (LPARAM)L"Обращение · общие");
+    SendMessageW(g_answerZone, CB_ADDSTRING, 0, (LPARAM)L"Персонаж");
+    SendMessageW(g_answerZone, CB_ADDSTRING, 0, (LPARAM)L"Задания");
+    SendMessageW(g_answerZone, CB_SETCURSEL, 0, 0);
+    g_answerEnabled = make_check(hwnd, L"Кнопка включена", IDC_ANSWER_ENABLED, 984, 484, 214, 22);
+
+    make_label(hwnd, L"ТЕКСТ ДЛЯ ПОЛЯ ОТВЕТА", 752, 516, 446, 18, g_fontCaption);
+    g_answerValue = make_edit(hwnd, IDC_ANSWER_VALUE, 752, 536, 446, 110, 1);
+    make_button(hwnd, L"Сохранить кнопку", IDC_SAVE_ANSWER, 752, 664, 220, 28);
+    make_button(hwnd, L"Настроить панель в GTA", IDC_EDIT_LAYOUT, 984, 664, 214, 28);
 }
 
 static void create_scan_page(HWND hwnd) {
@@ -2058,14 +2121,13 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 case IDC_TRAY_EXIT:
                     DestroyWindow(hwnd);
                     return 0;
-                case IDC_ADD_CAT: add_category_ui(); return 0;
-                case IDC_REN_CAT: rename_category_ui(); return 0;
-                case IDC_DEL_CAT: delete_category_ui(); return 0;
                 case IDC_ADD_BIND: add_bind_in_current_category(); return 0;
                 case IDC_DEL_BIND: delete_bind_ui(); return 0;
+                case IDC_ADD_ANSWER: add_answer_ui(0); return 0;
+                case IDC_SAVE_ANSWER: save_current_answer(); return 0;
+                case IDC_DEL_ANSWER: delete_answer_ui(); return 0;
                 case IDC_NEW_TEXT:
-                    if (g_currentPage == 2) add_category_bind_ui("Быстрые ответы", "Новый быстрый ответ");
-                    else add_bind_ui(ACTION_TEXT);
+                    add_bind_ui(ACTION_TEXT);
                     return 0;
                 case IDC_NEW_CHARACTER:
                     add_category_bind_ui("Персонаж", "Новый ответ персонажа");
@@ -2193,30 +2255,23 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     else ui_set_status(L"Окно GTA не найдено. Сначала запустите игру.");
                     return 0;
                 case IDC_TEST_REPORT: show_report_preview(); return 0;
-                case IDC_ANSWER_TOGGLE: {
+                case IDC_ANSWER_TOGGLE:
+                    toggle_answer_ui();
+                    return 0;
+                case IDC_ANSWER_EDIT: {
                     int index = selected_list_data(g_answers);
-                    Bind *b = config_bind_at(index);
-                    if (b) {
-                        b->show_in_reports = !b->show_in_reports;
-                        config_save();
-                        ui_refresh_binds();
-                        ui_set_status(b->show_in_reports ? L"Кнопка возвращена на панель." : L"Кнопка убрана с панели.");
+                    if (index >= 0) {
+                        g_currentBind = index;
+                        load_answer_editor(index);
+                        SetFocus(g_answerValue);
                     }
                     return 0;
                 }
-                case IDC_ANSWER_EDIT:
                 case IDC_ADMIN_EDIT: {
-                    int index = selected_list_data(id == IDC_ANSWER_EDIT ? g_answers : g_adminList);
+                    int index = selected_list_data(g_adminList);
                     if (index >= 0) {
-                        int cat;
                         g_currentBind = index;
                         switch_page(1);
-                        for (cat = 0; cat < g_config.category_count; cat++) {
-                            if (g_config.binds[index].category && strcmp(g_config.categories[cat], g_config.binds[index].category) == 0) {
-                                SendMessageW(g_categories, LB_SETCURSEL, cat, 0);
-                                break;
-                            }
-                        }
                         ui_refresh_binds();
                         select_list_data(g_binds, index);
                         load_editor(index);
@@ -2225,13 +2280,16 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 }
                 default: break;
             }
-            if (id == IDC_CATEGORIES && code == LBN_SELCHANGE && !g_refreshing) {
-                g_currentBind = -1;
-                ui_refresh_binds();
-                return 0;
-            }
             if (id == IDC_BINDS && code == LBN_SELCHANGE && !g_refreshing) {
                 load_editor(selected_list_data(g_binds));
+                return 0;
+            }
+            if (id == IDC_ANSWER_LIST && code == LBN_SELCHANGE && !g_refreshing) {
+                load_answer_editor(selected_list_data(g_answers));
+                return 0;
+            }
+            if (id == IDC_TYPE && code == CBN_SELCHANGE) {
+                update_bind_type_ui();
                 return 0;
             }
             if (id == IDC_SCAN_HISTORY && code == LBN_DBLCLK) {

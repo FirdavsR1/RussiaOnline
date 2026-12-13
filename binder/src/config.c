@@ -106,6 +106,7 @@ static Bind *new_bind(const char *category, const char *name, int type, const ch
     memset(b, 0, sizeof(*b));
     b->name = xstrdup(name);
     b->category = xstrdup(category);
+    b->is_answer = 0;
     b->hotkey = xstrdup("");
     b->value = xstrdup(value ? value : "");
     b->type = type;
@@ -116,7 +117,7 @@ static Bind *new_bind(const char *category, const char *name, int type, const ch
     b->open_chat = (type != ACTION_KEYS);
     b->send_enter = (type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC);
     b->trigger_enter = 0;
-    b->show_in_reports = (type == ACTION_TEXT || type == ACTION_COMMAND);
+    b->show_in_reports = 0;
     return b;
 }
 
@@ -131,7 +132,24 @@ static void add_triggers(Bind *b, const char **triggers, int count) {
 
 static void add_quick_to(const char *category, const char *name, const char *value, const char **triggers, int count) {
     Bind *b = new_bind(category, name, ACTION_TEXT, value);
-    if (b) add_triggers(b, triggers, count);
+    if (!b) return;
+    /* Кнопка обращения живёт отдельно. Если у быстрого ответа было
+       сокращение, для него создаётся отдельный чат-бинд. */
+    b->is_answer = 1;
+    b->show_in_reports = 1;
+    b->context = 2;
+    b->open_chat = 0;
+    b->send_enter = 0;
+    b->trigger_enter = 0;
+    if (count > 0) {
+        Bind *chat = new_bind("Чат", name, ACTION_TEXT, value);
+        if (chat) {
+            chat->context = 3;
+            chat->show_in_reports = 0;
+            chat->send_enter = 0;
+            add_triggers(chat, triggers, count);
+        }
+    }
 }
 
 static void add_quick(const char *name, const char *value, const char **triggers, int count) {
@@ -148,7 +166,8 @@ static void add_command(const char *name, const char *hotkey, const char *comman
 static void add_admin_static(const char *name, const char *trigger, const char *layout_trigger, const char *command, int context) {
     Bind *b = new_bind("Админ · Static ID", name, ACTION_ADMIN_STATIC, command);
     if (!b) return;
-    b->context = context;
+    (void)context;
+    b->context = 3;
     b->open_chat = 1;
     b->send_enter = 0;
     b->trigger_enter = 0;
@@ -188,8 +207,9 @@ void config_defaults(void) {
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
-    g_config.config_version = 9;
+    g_config.config_version = 10;
     add_category_raw("Быстрые ответы");
+    add_category_raw("Чат");
     add_category_raw("Персонаж");
     add_category_raw("Задания");
     add_category_raw("Игровые команды");
@@ -282,6 +302,7 @@ static void parse_bind(cJSON *obj) {
     b->send_enter = json_int(obj, "sendEnter", b->type == ACTION_COMMAND || b->type == ACTION_ADMIN_STATIC);
     b->trigger_enter = json_int(obj, "triggerEnter", 0);
     b->show_in_reports = json_int(obj, "showInReports", b->type == ACTION_TEXT || b->type == ACTION_COMMAND);
+    b->is_answer = json_int(obj, "isAnswer", b->show_in_reports || b->context == 1);
     b->report_custom = json_int(obj, "reportCustom", 0);
     b->report_x = json_int(obj, "reportX", 0);
     b->report_y = json_int(obj, "reportY", 0);
@@ -301,6 +322,67 @@ static void parse_bind(cJSON *obj) {
             }
         }
     }
+}
+
+/* Старые быстрые ответы могли одновременно быть кнопкой и чат-сокращением.
+   Разделяем их на две независимые записи, чтобы клавиши и сокращения
+   остались доступны в разделе «Бинды», а не были спрятаны в кнопке. */
+static void split_answer_chat(int index) {
+    Bind *answer = &g_config.binds[index];
+    char *name;
+    char *value;
+    char *hotkey;
+    char **triggers = NULL;
+    int trigger_count = 0;
+    int type;
+    int i;
+    Bind *chat;
+    if (!answer->is_answer) return;
+    if ((!answer->hotkey || !*answer->hotkey) && answer->trigger_count == 0) return;
+    name = xstrdup(answer->name ? answer->name : "Чат");
+    value = xstrdup(answer->value ? answer->value : "");
+    hotkey = xstrdup(answer->hotkey ? answer->hotkey : "");
+    type = answer->type;
+    for (i = 0; i < answer->trigger_count; i++) {
+        triggers = (char **)xrealloc(triggers, sizeof(char *) * (trigger_count + 1));
+        triggers[trigger_count++] = xstrdup(answer->triggers[i]);
+    }
+    chat = new_bind("Чат", name, type, value);
+    if (chat) {
+        chat->is_answer = 0;
+        chat->context = 3;
+        chat->show_in_reports = 0;
+        chat->open_chat = type != ACTION_KEYS;
+        chat->send_enter = type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC;
+        chat->trigger_enter = 0;
+        free(chat->hotkey);
+        chat->hotkey = hotkey;
+        hotkey = NULL;
+        chat->triggers = triggers;
+        chat->trigger_count = trigger_count;
+        triggers = NULL;
+        trigger_count = 0;
+    }
+    if (!chat) {
+        free(name);
+        free(value);
+        free(hotkey);
+        for (i = 0; i < trigger_count; i++) free(triggers[i]);
+        free(triggers);
+        return;
+    }
+    free(name);
+    free(value);
+    answer = &g_config.binds[index];
+    free(answer->hotkey);
+    answer->hotkey = xstrdup("");
+    for (i = 0; i < answer->trigger_count; i++) free(answer->triggers[i]);
+    free(answer->triggers);
+    answer->triggers = NULL;
+    answer->trigger_count = 0;
+    answer->open_chat = 0;
+    answer->send_enter = 0;
+    answer->trigger_enter = 0;
 }
 
 int config_load(void) {
@@ -524,6 +606,35 @@ int config_load(void) {
         g_config.config_version = 9;
         config_save();
     }
+    if (g_config.config_version < 10) {
+        /* Бинды и кнопки обращений теперь разделены. Старые записи,
+           которые были выведены на панель, становятся кнопками; обычные
+           бинды больше не появляются в обращениях. */
+        int original_count = g_config.bind_count;
+        int has_chat_category = 0;
+        for (i = 0; i < g_config.category_count; i++) {
+            if (strcmp(g_config.categories[i], "Чат") == 0) has_chat_category = 1;
+        }
+        if (!has_chat_category) add_category_raw("Чат");
+        for (i = 0; i < original_count; i++) {
+            Bind *b = &g_config.binds[i];
+            if (b->is_answer) {
+                b->context = 2;
+                b->open_chat = 0;
+                b->send_enter = 0;
+                b->trigger_enter = 0;
+                split_answer_chat(i);
+            } else {
+                b->show_in_reports = 0;
+                /* В новом редакторе нет переключателя контекста: горячая
+                   клавиша чат-бинда работает из игры, а сокращения по-
+                   прежнему обрабатываются только внутри чата. */
+                if (b->type == ACTION_TEXT || b->type == ACTION_ADMIN_STATIC) b->context = 3;
+            }
+        }
+        g_config.config_version = 10;
+        config_save();
+    }
     cJSON_Delete(root);
     return 1;
 }
@@ -585,6 +696,7 @@ int config_save(void) {
         cJSON_AddBoolToObject(obj, "sendEnter", b->send_enter);
         cJSON_AddBoolToObject(obj, "triggerEnter", b->trigger_enter);
         cJSON_AddBoolToObject(obj, "showInReports", b->show_in_reports);
+        cJSON_AddBoolToObject(obj, "isAnswer", b->is_answer);
         cJSON_AddBoolToObject(obj, "reportCustom", b->report_custom);
         cJSON_AddNumberToObject(obj, "reportX", b->report_x);
         cJSON_AddNumberToObject(obj, "reportY", b->report_y);
@@ -751,18 +863,22 @@ int config_create_bind(int type, const char *category) {
         name = "Новая команда";
         value = "/";
     } else if (type == ACTION_KEYS) {
-        name = "Новое сочетание";
+        name = "Новое действие";
         value = "Ctrl+Shift+F1";
     } else if (type == ACTION_ADMIN_STATIC) {
         name = "Наказание · Static ID";
         value = "/ajail {static} 60 DM";
+    } else if (type == ACTION_SEQUENCE) {
+        name = "Новая цепочка";
+        value = "/me первая команда\n@Ctrl+Shift+F1\n/me вторая команда";
     } else {
-        name = "Новый быстрый ответ";
+        name = "Текст в чат";
     }
     if (!category || !*category) {
         category = (type == ACTION_ADMIN_STATIC) ? "Админ · Static ID"
-            : (type == ACTION_TEXT ? "Быстрые ответы"
-            : (type == ACTION_KEYS ? "Свои бинды" : "Игровые команды"));
+            : (type == ACTION_TEXT ? "Чат"
+            : (type == ACTION_KEYS ? "Действия"
+            : (type == ACTION_SEQUENCE ? "Цепочки" : "Игровые команды")));
     }
     if (config_add_category(category) < 0) return -1;
     index = config_add_bind(category);
@@ -773,11 +889,32 @@ int config_create_bind(int type, const char *category) {
     b->name = xstrdup(name);
     b->value = xstrdup(value);
     b->type = type;
-    b->context = (type == ACTION_TEXT || type == ACTION_ADMIN_STATIC) ? 2 : 0;
+    b->is_answer = 0;
+    b->context = 3;
     b->open_chat = type != ACTION_KEYS;
-    b->send_enter = type == ACTION_COMMAND;
+    b->send_enter = type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC;
     b->trigger_enter = 0;
-    b->show_in_reports = (type == ACTION_TEXT);
+    b->show_in_reports = 0;
+    config_save();
+    return index;
+}
+
+int config_create_answer(int zone) {
+    const char *category = zone == 1 ? "Персонаж" : (zone == 2 ? "Задания" : "Быстрые ответы");
+    int index = config_create_bind(ACTION_TEXT, category);
+    Bind *b;
+    if (index < 0) return -1;
+    b = config_bind_at(index);
+    b->is_answer = 1;
+    b->show_in_reports = 1;
+    b->context = 2;
+    b->open_chat = 0;
+    b->send_enter = 0;
+    b->trigger_enter = 0;
+    free(b->name);
+    b->name = xstrdup("Новый ответ");
+    free(b->value);
+    b->value = xstrdup("");
     config_save();
     return index;
 }

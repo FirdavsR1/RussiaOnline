@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.0.4"
+#define APP_VERSION "4.1.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -124,6 +124,12 @@
 #define IDC_EDIT_LAYOUT 191
 #define IDC_RESET_LAYOUT 192
 #define IDC_REPORT_TITLE 193
+#define IDC_ANSWER_ZONE 194
+#define IDC_ANSWER_VALUE 195
+#define IDC_ANSWER_ENABLED 196
+#define IDC_SAVE_ANSWER 197
+#define IDC_ADD_ANSWER 198
+#define IDC_DEL_ANSWER 199
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -153,12 +159,14 @@ typedef enum {
     ACTION_TEXT = 0,
     ACTION_COMMAND = 1,
     ACTION_KEYS = 2,
-    ACTION_ADMIN_STATIC = 3
+    ACTION_ADMIN_STATIC = 3,
+    ACTION_SEQUENCE = 4
 } ActionType;
 
 typedef struct {
     char *name;
     char *category;
+    int is_answer;
     char *hotkey;
     char **triggers;
     int trigger_count;
@@ -240,6 +248,7 @@ int config_add_bind(const char *category);
 void config_delete_bind(int index);
 Bind *config_bind_at(int index);
 int config_create_bind(int type, const char *category);
+int config_create_answer(int zone);
 void config_bind_short_title(const Bind *b, wchar_t *out, size_t cap);
 
 void input_init(void);
