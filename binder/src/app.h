@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "2.0.1"
+#define APP_VERSION "3.0.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -89,6 +89,9 @@
 #define IDC_PRESET_DM120 156
 #define IDC_PRESET_DM180 157
 #define IDC_PRESET_ID 158
+#define IDC_TRAY_EXIT 159
+#define IDC_SAVE_SCAN 160
+#define IDC_SAVE_SETTINGS 161
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -96,6 +99,7 @@
 #define WM_APP_SHOW (WM_APP + 4)
 #define WM_APP_SCAN_UPDATE (WM_APP + 5)
 #define WM_APP_NOTIFY (WM_APP + 6)
+#define WM_APP_TOGGLE (WM_APP + 7)
 
 typedef struct {
     wchar_t status[256];

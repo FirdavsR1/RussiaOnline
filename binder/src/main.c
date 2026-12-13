@@ -31,9 +31,43 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     if (!mutex) return 1;
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND existing = FindWindowW(L"RussiaOnlineBinderWindow", NULL);
-        if (existing) PostMessageW(existing, WM_APP_SHOW, 0, 0);
+        if (existing) {
+            wchar_t title[128];
+            GetWindowTextW(existing, title, 128);
+            if (wcscmp(title, L"Russia Online Binder v" APP_VERSION) == 0) {
+                PostMessageW(existing, WM_APP_SHOW, 0, 0);
+                CloseHandle(mutex);
+                return 0;
+            }
+            /* Пользователь запустил новую сборку: не показываем ему старое
+               окно. Вежливо просим прежний экземпляр завершиться, затем при
+               необходимости завершаем его принудительно. */
+            {
+                DWORD pid = 0;
+                HANDLE process = NULL;
+                GetWindowThreadProcessId(existing, &pid);
+                if (pid) process = OpenProcess(SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid);
+                PostMessageW(existing, WM_COMMAND, 2, 0); /* tray: exit */
+                if (process) {
+                    if (WaitForSingleObject(process, 2000) == WAIT_TIMEOUT) {
+                        TerminateProcess(process, 0);
+                        WaitForSingleObject(process, 1000);
+                    }
+                    CloseHandle(process);
+                } else {
+                    Sleep(500);
+                }
+            }
+        }
         CloseHandle(mutex);
-        return 0;
+        /* Продолжаем запуск новой версии вместо старого процесса и снова
+           удерживаем именованный mutex, чтобы не появлялось двух копий. */
+        mutex = CreateMutexW(NULL, TRUE, L"Local\\RussiaOnlineBinderSingleInstance");
+        if (!mutex) return 1;
+        if (GetLastError() == ERROR_ALREADY_EXISTS) {
+            CloseHandle(mutex);
+            return 0;
+        }
     }
 
     icc.dwSize = sizeof(icc);

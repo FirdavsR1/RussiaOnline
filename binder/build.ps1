@@ -18,5 +18,5 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
   --subsystem windows `
   -femit-bin=RussiaOnlineBinder.exe
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Copy-Item (Join-Path $PSScriptRoot 'RussiaOnlineBinder.exe') (Join-Path $PSScriptRoot 'RussiaOnlineBinder-2.0.1.exe') -Force
+Copy-Item (Join-Path $PSScriptRoot 'RussiaOnlineBinder.exe') (Join-Path $PSScriptRoot 'RussiaOnlineBinder-3.0.0.exe') -Force
 Write-Host "Built: $(Join-Path $PSScriptRoot 'RussiaOnlineBinder.exe')"

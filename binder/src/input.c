@@ -499,12 +499,24 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         capture_key(k);
         return 1;
     }
+
+    /* Резервное открытие: игра и некоторые оверлеи перехватывают RegisterHotKey.
+       Низкоуровневый hook видит физическую клавишу даже в полноэкранной GTA. */
+    down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
+    if (down) {
+        UINT toggleMods = 0, toggleVk = 0;
+        if (parse_hotkey(g_config.toggle_hotkey, &toggleMods, &toggleVk)
+            && k->vkCode == toggleVk && hotkey_modifiers_match(toggleMods)) {
+            if (key_is_down_once(k->vkCode)) PostMessageW(g_hwnd, WM_APP_TOGGLE, 0, 0);
+            return 1;
+        }
+    }
+
     if (!input_is_game_active()) {
         if (g_reportMode || g_chatMode || g_cursorFree || g_typedLen) reset_modes();
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
 
-    down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
     if (!down) {
         if (k->vkCode < 256) g_keyDown[k->vkCode] = 0;
         return CallNextHookEx(g_hook, code, wParam, lParam);
@@ -670,11 +682,8 @@ int input_validate_hotkey(const char *text) {
 int input_hotkey_is_down(const char *text) {
     UINT mods = 0, vk = 0;
     if (!parse_hotkey(text, &mods, &vk)) return 0;
-    if (!(GetAsyncKeyState((int)vk) & 0x8000)) return 0;
-    if ((mods & MOD_CONTROL) && !(GetAsyncKeyState(VK_CONTROL) & 0x8000)) return 0;
-    if ((mods & MOD_ALT) && !(GetAsyncKeyState(VK_MENU) & 0x8000)) return 0;
-    if ((mods & MOD_SHIFT) && !(GetAsyncKeyState(VK_SHIFT) & 0x8000)) return 0;
-    return 1;
+    if (!hotkey_modifiers_match(mods)) return 0;
+    return (GetAsyncKeyState((int)vk) & 0x8000) != 0;
 }
 
 void input_unregister_hotkeys(void) {
@@ -694,10 +703,9 @@ void input_register_hotkeys(void) {
     if (!g_hwnd) return;
     input_unregister_hotkeys();
     if (parse_hotkey(g_config.toggle_hotkey, &mods, &vk)) {
-        if (!RegisterHotKey(g_hwnd, HOTKEY_TOGGLE_ID, mods | MOD_NOREPEAT, vk)) {
-            _snwprintf(warning, 256, L"Клавиша открытия %S занята другой программой", g_config.toggle_hotkey);
-            failed = 1;
-        }
+        /* Даже если Windows не даёт зарегистрировать клавишу, её обрабатывают
+           низкоуровневый hook и независимый опрос GetAsyncKeyState. */
+        RegisterHotKey(g_hwnd, HOTKEY_TOGGLE_ID, mods | MOD_NOREPEAT, vk);
     }
     if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) {
         if (!RegisterHotKey(g_hwnd, HOTKEY_SCAN_ID, mods | MOD_NOREPEAT, vk)) {
