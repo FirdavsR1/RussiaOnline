@@ -5,6 +5,8 @@ on:
       - '.github/debug/**'
       - '.github/workflows/ahk-debug.yml'
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   debug:
     runs-on: windows-latest
@@ -25,6 +27,10 @@ jobs:
           $exe = Get-ChildItem "$env:RUNNER_TEMP\ahk\unzipped" -Recurse -Filter AutoHotkey64.exe | Select-Object -First 1
           & $exe.FullName /ErrorStdOut "$env:GITHUB_WORKSPACE\.github\debug\Repro.ahk"
           Write-Host "exit=$LASTEXITCODE"
+      - name: Save debug result
+        if: always()
+        shell: pwsh
+        run: |
           $result = Get-Content "$env:GITHUB_WORKSPACE\.github\debug\result.txt" -Raw -ErrorAction SilentlyContinue
           if (-not $result) { $result = 'NO RESULT FILE' }
           Write-Host $result
