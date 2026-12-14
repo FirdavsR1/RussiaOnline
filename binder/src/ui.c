@@ -100,6 +100,7 @@ static HWND g_reportHints;
 static HWND g_reportOpacityAnswers;
 static HWND g_reportScaleAnswers;
 static HWND g_reportHintsAnswers;
+static HWND g_reportAutoSendAnswers;
 static int g_pendingTestBind = -1;
 static int g_pendingReportPreview;
 static int g_hotkeyConflict;
@@ -325,9 +326,12 @@ static void parse_trigger_edit(Bind *b) {
         len = strlen(line);
         while (len && (line[len - 1] == ' ' || line[len - 1] == '\t' || line[len - 1] == '\r')) line[--len] = 0;
         if (*line) {
+            /* Единый формат чат-команды для всех типов: в редакторе без
+               хвостового пробела, внутри — с пробелом. Поэтому команда
+               работает и по Enter, и по вводу с завершающим пробелом. */
             normalized = (char *)xmalloc(len + 2);
             memcpy(normalized, line, len);
-            normalized[len] = (b->type == ACTION_TEXT || b->type == ACTION_ADMIN_STATIC) ? ' ' : 0;
+            normalized[len] = ' ';
             normalized[len + 1] = 0;
             b->triggers = (char **)xrealloc(b->triggers, sizeof(char *) * (b->trigger_count + 1));
             b->triggers[b->trigger_count++] = normalized;
@@ -362,7 +366,9 @@ static void update_bind_type_ui(void) {
     if (!g_type) return;
     type = (int)SendMessageW(g_type, CB_GETCURSEL, 0, 0);
     if (type < 0) type = ACTION_TEXT;
-    triggers = type == ACTION_TEXT || type == ACTION_ADMIN_STATIC;
+    /* Горячее сочетание и/или чат-команда доступны каждому бинду.
+       Enter после действия имеет смысл для текстовых и командных типов. */
+    triggers = 1;
     send_enter = type == ACTION_TEXT || type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC;
     control_visible(g_triggers, triggers);
     control_visible(g_sendEnter, send_enter);
@@ -467,8 +473,7 @@ static int save_current_bind(void) {
         && SendMessageW(g_sendEnter, BM_GETCHECK, 0, 0) == BST_CHECKED;
     b->trigger_enter = 0;
     b->enabled = SendMessageW(g_enabled, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    if (type == ACTION_TEXT || type == ACTION_ADMIN_STATIC) parse_trigger_edit(b);
-    else clear_triggers(b);
+    parse_trigger_edit(b);
     config_save();
     input_register_hotkeys();
     ui_refresh_binds();
@@ -496,10 +501,6 @@ static int utf8_ieq(const char *a, const char *b) {
     int equal = CompareStringOrdinal(wa, -1, wb, -1, TRUE) == CSTR_EQUAL;
     free(wa); free(wb);
     return equal;
-}
-
-static int contexts_overlap(int a, int b) {
-    return a == 0 || b == 0 || a == b;
 }
 
 static void validation_message(wchar_t *message, size_t cap, const wchar_t *fmt,
@@ -577,12 +578,12 @@ static int validation_check(wchar_t *message, size_t cap) {
             validation_message(message, cap, L"«%ls»: в админ-шаблоне нужен {static}", b->name, NULL, NULL);
             return 0;
         }
-        if (b->enabled && (b->type == ACTION_TEXT || b->type == ACTION_ADMIN_STATIC)) {
+        if (b->enabled) {
             int t;
             for (t = 0; t < b->trigger_count; t++) {
                 size_t len = strlen(b->triggers[t]);
                 if (!len || (b->triggers[t][len - 1] != ' ' && b->triggers[t][len - 1] != '\t')) {
-                    validation_message(message, cap, L"«%ls»: сокращение «%ls» должно заканчиваться пробелом",
+                    validation_message(message, cap, L"«%ls»: чат-команда «%ls» должна заканчиваться пробелом",
                         b->name, b->triggers[t], NULL);
                     return 0;
                 }
@@ -610,16 +611,15 @@ static int validation_check(wchar_t *message, size_t cap) {
                 validation_message(message, cap, L"Конфликт клавиши %ls: «%ls» и «%ls»", b->hotkey, b->name, o->name);
                 return 0;
             }
-            if ((b->type == ACTION_TEXT || b->type == ACTION_ADMIN_STATIC) &&
-                (o->type == ACTION_TEXT || o->type == ACTION_ADMIN_STATIC) &&
-                contexts_overlap(b->context, o->context)) {
-                for (k = 0; k < b->trigger_count; k++) {
-                    for (m = 0; m < o->trigger_count; m++) {
-                        if (utf8_ieq(b->triggers[k], o->triggers[m])) {
-                            validation_message(message, cap, L"Конфликт сокращения «%ls»: «%ls» и «%ls»",
-                                b->triggers[k], b->name, o->name);
-                            return 0;
-                        }
+            /* Чат-команда запускает любой тип бинда, поэтому
+               дубликаты проверяются между всеми биндами, а не только
+               между текстовыми сокращениями. */
+            for (k = 0; k < b->trigger_count; k++) {
+                for (m = 0; m < o->trigger_count; m++) {
+                    if (utf8_ieq(b->triggers[k], o->triggers[m])) {
+                        validation_message(message, cap, L"Конфликт чат-команды «%ls»: «%ls» и «%ls»",
+                            b->triggers[k], b->name, o->name);
+                        return 0;
                     }
                 }
             }
@@ -697,6 +697,9 @@ static int save_appearance_controls(void) {
     g_config.report.opacity = read_int_control(opacity, g_config.report.opacity, 140, 255);
     g_config.report.scale = read_int_control(scale, g_config.report.scale, 80, 140);
     g_config.report.show_hints = SendMessageW(hints, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    if (from_answers && g_reportAutoSendAnswers) {
+        g_config.report.auto_send = SendMessageW(g_reportAutoSendAnswers, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    }
     load_settings_controls();
     config_save();
     ui_set_status(L"Оформление кнопок обращений сохранено.");
@@ -720,6 +723,8 @@ static void load_settings_controls(void) {
     SendMessageW(g_scanSound, BM_SETCHECK, g_config.scanner.sound ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_reportHints) SendMessageW(g_reportHints, BM_SETCHECK, g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_reportHintsAnswers) SendMessageW(g_reportHintsAnswers, BM_SETCHECK, g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
+    if (g_reportAutoSendAnswers) SendMessageW(g_reportAutoSendAnswers, BM_SETCHECK,
+        g_config.report.auto_send ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_reportOpacityAnswers) {
         wchar_t b[64];
         _snwprintf(b, 64, L"%d", g_config.report.opacity); SetWindowTextW(g_reportOpacityAnswers, b);
@@ -1732,27 +1737,25 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"ТИП", 758, 226, 1200, 244, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"СОЧЕТАНИЕ КЛАВИШ · НЕОБЯЗАТЕЛЬНО", 758, 286, 1200, 304,
             g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        if (type == ACTION_TEXT || type == ACTION_ADMIN_STATIC) {
-            draw_text(dc, L"СОКРАЩЕНИЯ В ЧАТЕ · ПО ОДНОМУ В СТРОКЕ", 758, 346, 1200, 364,
-                g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        }
+        draw_text(dc, L"КОРОТКИЕ КОМАНДЫ В ЧАТЕ · ПО ОДНОМУ В СТРОКЕ", 758, 346, 1200, 364,
+            g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, type == ACTION_KEYS ? L"СОЧЕТАНИЕ ДЕЙСТВИЯ"
             : (type == ACTION_SEQUENCE ? L"ШАГИ ЦЕПОЧКИ · КАЖДАЯ СТРОКА ОТДЕЛЬНО" : L"ТЕКСТ / КОМАНДА"),
             758, 430, 1058, 448, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         if (type == ACTION_SEQUENCE) {
-            draw_text(dc, L"Каждая строка — шаг: @Ctrl+Shift+F1 — клавиши, /команда — команда в чат, обычный текст — сообщение. Шаги выполняются сверху вниз.",
+            draw_text(dc, L"Каждая строка — шаг: @Ctrl+Shift+F1 — клавиши, /команда — команда в чат, обычный текст — сообщение. Команда .start в чате запускает цепочку по Enter.",
                 758, 608, 1198, 666, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         } else if (type == ACTION_KEYS) {
-            draw_text(dc, L"Пример: Ctrl+Shift+F1. Действие срабатывает только в активной GTA и не открывает чат.",
+            draw_text(dc, L"Пример: Ctrl+Shift+F1. Действие срабатывает только в активной GTA. Из чата его можно вызвать командой из поля выше.",
                 758, 608, 1198, 666, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         } else {
-            draw_text(dc, L"{static} — Static ID · {clipboard} — буфер · {time} / {date}. Команды отправляются в чат по очереди только в типе «Цепочка».",
+            draw_text(dc, L"{static} — Static ID · {clipboard} — буфер · {time} / {date}. Чат-команда, например .start, запускает этот же бинд по Enter.",
                 758, 608, 1198, 666, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         }
         draw_text(dc, L"Бинд не создаёт кнопку в обращениях. Для этого используйте отдельный раздел «Кнопки обращений».",
             260, 724, 706, 744, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (g_currentPage == 2) {
-        paint_header(dc, L"Кнопки обращений", L"ОТДЕЛЬНО ОТ БИНДОВ · КЛИК ПО ПОЛЮ → ВСТАВКА · ENTER НЕ НАЖИМАЕТСЯ");
+        paint_header(dc, L"Кнопки обращений", L"ОТДЕЛЬНО ОТ БИНДОВ · КЛИК → ВСТАВКА · ENTER ПО «АВТООТПРАВКЕ»");
         paint_card(dc, CONTENT_X, 126, 718, 722, L"КАК ЭТО ВЫГЛЯДИТ В GTA");
         paint_card(dc, 734, 126, CONTENT_R, 722, L"КНОПКИ · ОТДЕЛЬНЫЙ СПИСОК");
         draw_text(dc, L"После 4 поверх игры появятся только отдельные кнопки:", CONTENT_X + 18, 162, 698, 188,
@@ -1760,10 +1763,10 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"ПЕРСОНАЖ", CONTENT_X + 24, 206, 370, 230, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ЗАДАНИЯ", CONTENT_X + 24, 294, 370, 318, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ОБРАЩЕНИЕ · БЫСТРЫЕ ОТВЕТЫ", CONTENT_X + 24, 382, 680, 406, g_fontCaption, COL_ACCENT_HOT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"Нажатие кнопки кликает поле ответа, вставляет текст и останавливается. Чат и Enter не используются: отправку завершаете вы.",
-            CONTENT_X + 24, 620, 694, 658, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
-        draw_text(dc, L"Дописки работают только в чате. В обращениях — только кнопки. Их можно двигать, растягивать и редактировать в режиме раскладки.",
-            CONTENT_X + 24, 666, 694, 710, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        draw_text(dc, L"Без галочки отправку завершаете вы. С «Автоотправкой» биндер после вставки сам нажимает Enter.",
+            CONTENT_X + 24, 650, 694, 682, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        draw_text(dc, L"Кнопки можно двигать, растягивать и редактировать в режиме раскладки.",
+            CONTENT_X + 24, 688, 694, 714, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
     } else if (g_currentPage == 3) {
         paint_header(dc, L"Static ID", L"УДЕРЖИВАЙТЕ КЛАВИШУ · НАВЕДИТЕ РАМКУ · ОТПУСТИТЕ ДЛЯ РАСПОЗНАВАНИЯ");
         paint_card(dc, CONTENT_X, 126, 718, 314, L"ПОСЛЕДНИЙ STATIC ID");
@@ -1892,6 +1895,7 @@ static void create_answers_page(HWND hwnd) {
     make_label(hwnd, L"МАСШТАБ, % · 80–140", 410, 430, 220, 20, g_fontCaption);
     g_reportScaleAnswers = make_edit(hwnd, IDC_REPORT_SCALE, 410, 456, 120, 28, 0);
     g_reportHintsAnswers = make_check(hwnd, L"Показывать подсказки на панелях", IDC_REPORT_HINTS, 260, 496, 430, 24);
+    g_reportAutoSendAnswers = make_check(hwnd, L"Автоотправка · Enter после вставки", IDC_REPORT_AUTOSEND, 260, 614, 430, 24);
     make_button(hwnd, L"Сохранить оформление", IDC_SAVE_APPEARANCE, 260, 536, 210, 30);
     make_button(hwnd, L"Показать превью", IDC_TEST_REPORT, 486, 536, 210, 30);
     make_button(hwnd, L"Двигать / размер", IDC_EDIT_LAYOUT, 260, 580, 210, 28);

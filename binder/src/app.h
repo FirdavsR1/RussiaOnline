@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.1.1"
+#define APP_VERSION "4.1.2"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -130,6 +130,7 @@
 #define IDC_SAVE_ANSWER 197
 #define IDC_ADD_ANSWER 198
 #define IDC_DEL_ANSWER 199
+#define IDC_REPORT_AUTOSEND 200
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -205,6 +206,7 @@ typedef struct {
     int opacity;
     int scale;
     int show_hints;
+    int auto_send;
 } ReportConfig;
 
 typedef struct {

@@ -5,6 +5,7 @@ typedef struct {
     int bind_index;
     int erase_chars;
     int force_enter;
+    int chat_command;
 } ExecuteMessage;
 
 typedef struct {
@@ -12,6 +13,7 @@ typedef struct {
     int erase_chars;
     int from_trigger;
     int force_enter;
+    int chat_command;
     int restore_clipboard;
     int report_click;
 } ExecWorker;
@@ -59,12 +61,22 @@ static void post_ui_notification(const wchar_t *status, const wchar_t *title, co
     if (!PostMessageW(g_hwnd, WM_APP_NOTIFY, 0, (LPARAM)note)) free(note);
 }
 
-static void post_execute_message(int index, int erase_chars, int from_trigger, int force_enter) {
+static void post_execute_message_ex(int index, int erase_chars, int from_trigger,
+    int force_enter, int chat_command) {
     ExecuteMessage *msg = (ExecuteMessage *)xmalloc(sizeof(ExecuteMessage));
     msg->bind_index = index;
     msg->erase_chars = erase_chars;
     msg->force_enter = force_enter;
+    msg->chat_command = chat_command;
     PostMessageW(g_hwnd, WM_APP_EXECUTE, (WPARAM)msg, from_trigger ? 1 : 0);
+}
+
+static void post_execute_message(int index, int erase_chars, int from_trigger, int force_enter) {
+    post_execute_message_ex(index, erase_chars, from_trigger, force_enter, 0);
+}
+
+static void post_chat_command_message(int index, int erase_chars, int force_enter) {
+    post_execute_message_ex(index, erase_chars, 1, force_enter, 1);
 }
 
 static int physical_key_down(UINT vk) {
@@ -261,9 +273,10 @@ static void check_triggers(void) {
     if (!g_typedLen) return;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
-        if (!b->enabled || (b->type != ACTION_TEXT && b->type != ACTION_ADMIN_STATIC)) continue;
+        if (!b->enabled || b->is_answer) continue;
         /* check_triggers вызывается только из открытого чата, поэтому
-           контекст горячей клавиши здесь не нужен. */
+           контекст горячей клавиши здесь не нужен. Чат-команда может
+           запускать любой тип бинда, включая клавиши и цепочку. */
         for (j = 0; j < b->trigger_count; j++) {
             wchar_t *trigger = utf8_to_wide(b->triggers[j]);
             int len = (int)wcslen(trigger);
@@ -278,8 +291,9 @@ static void check_triggers(void) {
                     }
                 }
                 if (match && trigger_boundary_ok(start)) {
+                    int force_enter = (b->type == ACTION_COMMAND) ? b->send_enter : 0;
                     clear_typed();
-                    post_execute_message(i, len, 1, 0);
+                    post_execute_message(i, len, 1, force_enter);
                     free(trigger);
                     return;
                 }
@@ -289,18 +303,26 @@ static void check_triggers(void) {
     }
 }
 
-static int admin_trigger_on_enter(int *erase_chars) {
+/* Точная чат-команда подтверждается Enter. В отличие от автозамены
+   по пробелу, здесь команда должна занимать весь ввод. Сравниваем без
+   хвостового пробела, поэтому .start и .start<пробел> одинаковы. */
+static int chat_command_on_enter(int *erase_chars, int *force_enter) {
+    int typed_len = g_typedLen;
     int i, j;
+    while (typed_len > 0 && (g_typed[typed_len - 1] == L' ' || g_typed[typed_len - 1] == L'\t')) {
+        typed_len--;
+    }
+    if (typed_len <= 0) return -1;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
-        if (!b->enabled || b->type != ACTION_ADMIN_STATIC) continue;
+        if (!b->enabled || b->is_answer) continue;
         for (j = 0; j < b->trigger_count; j++) {
             wchar_t *trigger = utf8_to_wide(b->triggers[j]);
             int len = (int)wcslen(trigger);
             int match = 1;
             int k;
             while (len > 0 && (trigger[len - 1] == L' ' || trigger[len - 1] == L'\t')) len--;
-            if (len <= 0 || len != g_typedLen) {
+            if (len <= 0 || len != typed_len) {
                 free(trigger);
                 continue;
             }
@@ -312,7 +334,11 @@ static int admin_trigger_on_enter(int *erase_chars) {
             }
             free(trigger);
             if (match) {
-                *erase_chars = len;
+                *erase_chars = g_typedLen;
+                /* Старое поведение админ-команд: после подстановки
+                   команда сразу отправляется. Для остальных биндов
+                   используется настройка «Enter после отправки». */
+                *force_enter = (b->type == ACTION_ADMIN_STATIC) ? 1 : 0;
                 return i;
             }
         }
@@ -690,10 +716,14 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
                 cancel_admin_trigger();
                 if (k->vkCode == VK_RETURN) {
                     int erase_chars = 0;
-                    int trigger_index = admin_trigger_on_enter(&erase_chars);
+                    int force_enter = 0;
+                    int trigger_index = chat_command_on_enter(&erase_chars, &force_enter);
                     if (trigger_index >= 0) {
+                        /* Служебная команда не должна уйти в игровой чат:
+                           Enter проглатывается, а набранные символы
+                           удаляются перед запуском бинда. */
                         clear_typed();
-                        post_execute_message(trigger_index, erase_chars, 1, 1);
+                        post_chat_command_message(trigger_index, erase_chars, force_enter);
                         return 1;
                     }
                 }
@@ -1436,6 +1466,18 @@ static DWORD WINAPI exec_worker(LPVOID param) {
 
     if (b->type == ACTION_SEQUENCE) {
         if (!input_is_game_active()) goto cleanup;
+        if (work->from_trigger) {
+            /* Цепочка, вызванная чат-командой, сначала стирает служебный
+               ввод, затем выполняется из игрового контекста — так же,
+               как при запуске горячей клавишей. */
+            if (!send_backspaces(work->erase_chars)) goto cleanup;
+            Sleep(25);
+            send_vk(VK_ESCAPE);
+            Sleep(100);
+            g_chatMode = 0;
+            g_reportMode = 0;
+            g_cursorFree = 0;
+        }
         if (restore_clipboard) clipboard_backup_save(&backup);
         execute_sequence(expanded);
         if (restore_clipboard) clipboard_backup_restore(&backup);
@@ -1454,6 +1496,15 @@ static DWORD WINAPI exec_worker(LPVOID param) {
     if (work->from_trigger) {
         if (!send_backspaces(work->erase_chars)) goto cleanup;
         Sleep(25);
+        if (b->type == ACTION_KEYS) {
+            /* Команда с клавишами тоже должна сработать в игре, а не
+               внутри открытой строки чата. */
+            send_vk(VK_ESCAPE);
+            Sleep(100);
+            g_chatMode = 0;
+            g_reportMode = 0;
+            g_cursorFree = 0;
+        }
     } else {
         if (b->type != ACTION_KEYS && b->open_chat) {
             send_tap_t();
@@ -1479,10 +1530,17 @@ static DWORD WINAPI exec_worker(LPVOID param) {
         if (restore_clipboard) clipboard_backup_restore(&backup);
     }
 
-    if (work->from_trigger && (b->trigger_enter || work->force_enter)) {
-        Sleep(60);
-        send_vk(VK_RETURN);
-        if (b->type != ACTION_KEYS) g_chatMode = 0;
+    if (work->from_trigger && b->type != ACTION_KEYS && b->type != ACTION_SEQUENCE) {
+        int do_enter = b->trigger_enter || work->force_enter;
+        /* Чат-команда запускает тот же бинд: для неё действует настройка
+           «Enter после отправки». Автозамены по пробелу сохраняют старое
+           поведение и управляются только trigger_enter. */
+        if (work->chat_command && b->send_enter) do_enter = 1;
+        if (do_enter) {
+            Sleep(60);
+            send_vk(VK_RETURN);
+            g_chatMode = 0;
+        }
     }
     if (!work->from_trigger && b->send_enter) {
         send_vk(VK_RETURN);
@@ -1557,7 +1615,10 @@ void input_execute_report_bind(int index) {
     }
     work->bind.trigger_count = src->trigger_count;
     work->bind.open_chat = 0;
-    work->bind.send_enter = 0;
+    /* Галочка «Автоотправка» на панели обращений: обычный сценарий
+       остаётся «клик → вставка», а при включённой настройке добавляется
+       финальный Enter. */
+    work->bind.send_enter = g_config.report.auto_send ? 1 : 0;
     work->bind.trigger_enter = 0;
     work->erase_chars = 0;
     work->from_trigger = 0;
@@ -1592,6 +1653,7 @@ void input_execute_from_message(WPARAM wParam, LPARAM lParam) {
             work->erase_chars = msg->erase_chars;
             work->from_trigger = 1;
             work->force_enter = msg->force_enter;
+            work->chat_command = msg->chat_command;
             work->restore_clipboard = g_config.restore_clipboard;
             {
                 HANDLE thread = CreateThread(NULL, 0, exec_worker, work, 0, NULL);

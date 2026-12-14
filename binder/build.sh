@@ -17,5 +17,5 @@ ZIG="$TOOL_DIR/node_modules/@oven/zig-linux-x64/zig"
   -lc -luser32 -lgdi32 -lshell32 -lcomctl32 -lole32 -luuid -lcomdlg32 \
   --subsystem windows \
   -femit-bin=RussiaOnlineBinder.exe
-cp RussiaOnlineBinder.exe RussiaOnlineBinder-4.1.1.exe
+cp RussiaOnlineBinder.exe RussiaOnlineBinder-4.1.2.exe
 printf 'Built: %s\n' "$(pwd)/RussiaOnlineBinder.exe"
