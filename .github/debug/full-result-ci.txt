@@ -1,0 +1,12 @@
+STARTUP OK
+hotkeys: 
+hotstrings: 
+EDITOR ERROR: This value of type "Gui.Button" has no method named "Call".
+D:\a\RussiaOnline\RussiaOnline\GTA_Helper.ahk (1990) : [Gui.Control.Prototype.OnEvent] addTemplate.OnEvent("Click", AddTemplate)
+D:\a\RussiaOnline\RussiaOnline\GTA_Helper.ahk (1990) : [BuildEditor] addTemplate.OnEvent("Click", AddTemplate)
+D:\a\RussiaOnline\RussiaOnline\.github\debug\FullSmoke.ahk (14) : [] BuildEditor()
+> Auto-execute
+
+PERSISTENCE OK
+DONE
+
