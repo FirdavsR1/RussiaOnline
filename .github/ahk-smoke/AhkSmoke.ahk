@@ -42,5 +42,31 @@ if (loaded.answers[1].spaceAfter != 6)
     ExitApp 22
 if (!ValidateConfigForSave(DefaultConfig()))
     ExitApp 23
+
+try {
+    BuildEditor()
+    FileAppend "EDITOR built templates=" . config.templates.Length . " binds=" . config.binds.Length . "`n", "*"
+    if (!IsObject(editorGui) || !IsObject(bindControls.hotkey) || !IsObject(templateControls.trigger))
+        ExitApp 30
+    if (bindControls.hotkey.Value != config.binds[1].hotkey)
+        ExitApp 31
+    beforeTemplates := config.templates.Length
+    AddTemplate()
+    if (config.templates.Length != beforeTemplates + 1)
+        ExitApp 32
+    beforeBinds := config.binds.Length
+    AddBindOfType("text")
+    if (config.binds.Length != beforeBinds + 1)
+        ExitApp 33
+    CommitEditorAll()
+    editorGui.Destroy()
+    editorGui := 0
+    editorOpen := false
+    editorDirty := false
+} catch as err {
+    FileAppend "EDITOR ERROR: " . err.Message . "`n" . err.Stack . "`n", "*"
+    ExitApp 34
+}
+
 FileAppend "SMOKE OK`n", "*"
 SetTimer () => ExitApp(0), -500
