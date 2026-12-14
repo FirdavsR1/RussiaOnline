@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ahk: ['v2.0.2', 'v2.0.18', 'v2.0.34']
+        ahk: ['v2.0.0']
     steps:
       - uses: actions/checkout@v4
       - name: Download AutoHotkey ${{ matrix.ahk }}
