@@ -1,7 +1,0 @@
-direct name: OK
-Func inline: Invalid base.
-Func var: Invalid base.
-string name: Parameter #1 must match an existing #HotIf expression.
-lambda: OK
-expr: Parameter #1 must match an existing #HotIf expression.
-

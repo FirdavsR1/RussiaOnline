@@ -1,8 +1,0 @@
-STARTUP OK
-hotkeys: 
-hotstrings: 
-EDITOR OK
-EDITOR ACTIONS OK
-PERSISTENCE OK
-DONE
-
