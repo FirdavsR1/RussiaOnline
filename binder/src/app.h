@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.1.3"
+#define APP_VERSION "4.2.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -131,6 +131,7 @@
 #define IDC_ADD_ANSWER 198
 #define IDC_DEL_ANSWER 199
 #define IDC_REPORT_AUTOSEND 200
+#define IDC_SCAN_SHAPE 201
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -155,6 +156,11 @@ typedef struct {
 #define CAPTURE_BIND 2
 #define CAPTURE_SCANNER 3
 #define CAPTURE_REPORT 4
+
+typedef enum {
+    SCAN_SHAPE_RECTANGLE = 0,
+    SCAN_SHAPE_ELLIPSE = 1
+} ScanShape;
 
 typedef enum {
     ACTION_TEXT = 0,
@@ -190,6 +196,7 @@ typedef struct {
 
 typedef struct {
     char *hotkey;
+    int shape;
     int width;
     int height;
     int offset_x;

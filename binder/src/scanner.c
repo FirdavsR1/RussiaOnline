@@ -147,6 +147,42 @@ static int crop_image(const OcrImage *src, int x, int y, int w, int h, OcrImage 
     return 1;
 }
 
+static void apply_scanner_shape(OcrImage *image) {
+    int x, y, w, h;
+    double rx, ry;
+    if (!image || !image->bgra || !image->gray) return;
+    if (g_config.scanner.shape != SCAN_SHAPE_ELLIPSE) return;
+    w = image->width;
+    h = image->height;
+    if (w < 2 || h < 2) return;
+    rx = w / 2.0;
+    ry = h / 2.0;
+    for (y = 0; y < h; y++) {
+        double ny = ((y + 0.5) / ry) - 1.0;
+        int left = 0, right = 0;
+        if (ny > -1.0 && ny < 1.0) {
+            double dx = rx * sqrt(1.0 - ny * ny);
+            left = (int)ceil(rx - dx - 0.5);
+            right = (int)floor(rx + dx - 0.5) + 1;
+            if (left < 0) left = 0;
+            if (right > w) right = w;
+            if (right < left) right = left;
+        }
+        for (x = 0; x < left; x++) {
+            unsigned char *p = image->bgra + ((size_t)y * w + x) * 4;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = 255;
+            image->gray[y * w + x] = 255;
+        }
+        for (x = right; x < w; x++) {
+            unsigned char *p = image->bgra + ((size_t)y * w + x) * 4;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = 255;
+            image->gray[y * w + x] = 255;
+        }
+    }
+}
+
 static int prepare_ocr_image(const OcrImage *src, OcrImage *dst) {
     int scale = 1;
     int border = 14;
@@ -278,6 +314,7 @@ static void paint_overlay(HWND hwnd) {
     RECT scan;
     wchar_t id[80];
     wchar_t line[320];
+    int ellipse = g_config.scanner.shape == SCAN_SHAPE_ELLIPSE;
     GetClientRect(hwnd, &client);
     transparent = CreateSolidBrush(RGB(255, 0, 255));
     FillRect(dc, &client, transparent);
@@ -293,18 +330,22 @@ static void paint_overlay(HWND hwnd) {
     border = CreatePen(PS_SOLID, 2, RGB(227, 38, 61));
     old_pen = SelectObject(dc, border);
     old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    Rectangle(dc, scan.left, scan.top, scan.right, scan.bottom);
-    {
-        int len = 22;
-        int x1 = scan.left, y1 = scan.top, x2 = scan.right - 1, y2 = scan.bottom - 1;
-        HPEN bright = CreatePen(PS_SOLID, 4, RGB(255, 92, 112));
-        SelectObject(dc, bright);
-        MoveToEx(dc, x1, y1 + len, NULL); LineTo(dc, x1, y1); LineTo(dc, x1 + len, y1);
-        MoveToEx(dc, x2 - len, y1, NULL); LineTo(dc, x2, y1); LineTo(dc, x2, y2 - len);
-        MoveToEx(dc, x2, y2 - len, NULL); LineTo(dc, x2, y2); LineTo(dc, x2 - len, y2);
-        MoveToEx(dc, x1 + len, y2, NULL); LineTo(dc, x1, y2); LineTo(dc, x1, y2 - len);
-        SelectObject(dc, border);
-        DeleteObject(bright);
+    if (ellipse) {
+        Ellipse(dc, scan.left, scan.top, scan.right, scan.bottom);
+    } else {
+        Rectangle(dc, scan.left, scan.top, scan.right, scan.bottom);
+        {
+            int len = 22;
+            int x1 = scan.left, y1 = scan.top, x2 = scan.right - 1, y2 = scan.bottom - 1;
+            HPEN bright = CreatePen(PS_SOLID, 4, RGB(255, 92, 112));
+            SelectObject(dc, bright);
+            MoveToEx(dc, x1, y1 + len, NULL); LineTo(dc, x1, y1); LineTo(dc, x1 + len, y1);
+            MoveToEx(dc, x2 - len, y1, NULL); LineTo(dc, x2, y1); LineTo(dc, x2, y2 - len);
+            MoveToEx(dc, x2, y2 - len, NULL); LineTo(dc, x2, y2); LineTo(dc, x2 - len, y2);
+            MoveToEx(dc, x1 + len, y2, NULL); LineTo(dc, x1, y2); LineTo(dc, x1, y2 - len);
+            SelectObject(dc, border);
+            DeleteObject(bright);
+        }
     }
     SelectObject(dc, old_brush);
     SelectObject(dc, old_pen);
@@ -585,6 +626,10 @@ static DWORD WINAPI scan_worker(LPVOID param) {
             set_status(L"Не удалось получить изображение экрана");
             break;
         }
+        /* Овал должен ограничивать не только рамку на экране, но и
+           пиксели, которые получает OCR: углы описанного прямоугольника
+           заменяются белым. */
+        apply_scanner_shape(&capture);
         /* Сначала читаем центр рамки: там находится цель под прицелом.
            Это не даёт выбрать чужой #ID выше или сбоку. Если в центре
            Static ID нет, повторяем распознавание по всей рамке. */

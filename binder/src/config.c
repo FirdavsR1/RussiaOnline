@@ -178,6 +178,7 @@ static void add_admin_static(const char *name, const char *trigger, const char *
 static void scanner_defaults(void) {
     free(g_config.scanner.hotkey);
     g_config.scanner.hotkey = xstrdup("Ctrl+Alt+S");
+    g_config.scanner.shape = SCAN_SHAPE_RECTANGLE;
     g_config.scanner.width = 720;
     g_config.scanner.height = 240;
     g_config.scanner.offset_x = 0;
@@ -438,6 +439,7 @@ int config_load(void) {
             char *s = json_string(scan, "hotkey", "Ctrl+Alt+S");
             free(g_config.scanner.hotkey);
             g_config.scanner.hotkey = s;
+            g_config.scanner.shape = json_int(scan, "shape", SCAN_SHAPE_RECTANGLE);
             g_config.scanner.width = json_int(scan, "width", 720);
             g_config.scanner.height = json_int(scan, "height", 240);
             g_config.scanner.offset_x = json_int(scan, "offsetX", 0);
@@ -459,6 +461,9 @@ int config_load(void) {
                 }
             }
         }
+    }
+    if (g_config.scanner.shape < SCAN_SHAPE_RECTANGLE || g_config.scanner.shape > SCAN_SHAPE_ELLIPSE) {
+        g_config.scanner.shape = SCAN_SHAPE_RECTANGLE;
     }
     if (g_config.scanner.width < 120) g_config.scanner.width = 120;
     if (g_config.scanner.width > 1800) g_config.scanner.width = 1800;
@@ -666,6 +671,7 @@ int config_save(void) {
         cJSON *history = cJSON_CreateArray();
         int hi;
         cJSON_AddStringToObject(scan, "hotkey", g_config.scanner.hotkey ? g_config.scanner.hotkey : "Ctrl+Alt+S");
+        cJSON_AddNumberToObject(scan, "shape", g_config.scanner.shape);
         cJSON_AddNumberToObject(scan, "width", g_config.scanner.width);
         cJSON_AddNumberToObject(scan, "height", g_config.scanner.height);
         cJSON_AddNumberToObject(scan, "offsetX", g_config.scanner.offset_x);

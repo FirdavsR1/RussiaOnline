@@ -83,6 +83,7 @@ static HWND g_captureBind;
 static HWND g_captureToggle;
 static HWND g_scanHotkey;
 static HWND g_captureScan;
+static HWND g_scanShape;
 static HWND g_scanWidth;
 static HWND g_scanHeight;
 static HWND g_scanOffsetX;
@@ -658,6 +659,11 @@ static int save_scanner_controls(void) {
     int height = read_int_control(g_scanHeight, 240, 60, 900);
     int ox = read_int_control(g_scanOffsetX, 0, -1200, 1200);
     int oy = read_int_control(g_scanOffsetY, 0, -800, 800);
+    int shape = g_config.scanner.shape;
+    if (g_scanShape) {
+        shape = SendMessageW(g_scanShape, CB_GETCURSEL, 0, 0) == SCAN_SHAPE_ELLIPSE
+            ? SCAN_SHAPE_ELLIPSE : SCAN_SHAPE_RECTANGLE;
+    }
     if (!input_validate_hotkey(hotkey)) {
         ui_set_status(L"Клавиша сканера не распознана.");
         free(hotkey);
@@ -682,6 +688,7 @@ static int save_scanner_controls(void) {
     g_config.scanner.height = height;
     g_config.scanner.offset_x = ox;
     g_config.scanner.offset_y = oy;
+    g_config.scanner.shape = shape;
     g_config.scanner.auto_copy = SendMessageW(g_scanAutoCopy, BM_GETCHECK, 0, 0) == BST_CHECKED;
     g_config.scanner.sound = SendMessageW(g_scanSound, BM_GETCHECK, 0, 0) == BST_CHECKED;
     config_save();
@@ -712,6 +719,8 @@ static void load_settings_controls(void) {
     set_text_utf8(g_scanHotkey, g_config.scanner.hotkey);
     {
         wchar_t b[64];
+        if (g_scanShape) SendMessageW(g_scanShape, CB_SETCURSEL,
+            g_config.scanner.shape == SCAN_SHAPE_ELLIPSE ? SCAN_SHAPE_ELLIPSE : SCAN_SHAPE_RECTANGLE, 0);
         _snwprintf(b, 64, L"%d", g_config.scanner.width); SetWindowTextW(g_scanWidth, b);
         _snwprintf(b, 64, L"%d", g_config.scanner.height); SetWindowTextW(g_scanHeight, b);
         _snwprintf(b, 64, L"%d", g_config.scanner.offset_x); SetWindowTextW(g_scanOffsetX, b);
@@ -1778,7 +1787,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"2  Наведите рамку на число Static ID", 752, 188, 1198, 212, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"3  Отпустите клавишу — ID попадёт в {static}", 752, 214, 1198, 238, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"4  Введите !dm в чате или нажмите кнопку ответа", 752, 240, 1198, 264, g_font, COL_TEXT, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        draw_text(dc, L"РАЗМЕР И СМЕЩЕНИЕ РАМКИ", CONTENT_X + 18, 360, 700, 380, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"ФОРМА, РАЗМЕР И СМЕЩЕНИЕ РАМКИ", CONTENT_X + 18, 360, 700, 380, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ШИРИНА", CONTENT_X + 18, 390, 340, 408, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"ВЫСОТА", 352, 390, 448, 408, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"СДВИГ X", 464, 390, 560, 408, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1942,8 +1951,13 @@ static void create_scan_page(HWND hwnd) {
     g_scanHeight = make_edit(hwnd, IDC_SCAN_HEIGHT, 372, 412, 100, 28, 0);
     g_scanOffsetX = make_edit(hwnd, IDC_SCAN_OFFSET_X, 484, 412, 100, 28, 0);
     g_scanOffsetY = make_edit(hwnd, IDC_SCAN_OFFSET_Y, 596, 412, 100, 28, 0);
-    g_scanAutoCopy = make_check(hwnd, L"Копировать ID", IDC_SCAN_AUTOCOPY, 260, 454, 180, 22);
-    g_scanSound = make_check(hwnd, L"Звук", IDC_SCAN_SOUND, 458, 454, 120, 22);
+    make_label(hwnd, L"Форма:", 260, 454, 54, 22, g_fontSmall);
+    g_scanShape = make_combo(hwnd, IDC_SCAN_SHAPE, 318, 452, 140, 150);
+    SendMessageW(g_scanShape, CB_ADDSTRING, 0, (LPARAM)L"Прямоугольник");
+    SendMessageW(g_scanShape, CB_ADDSTRING, 0, (LPARAM)L"Овал");
+    SendMessageW(g_scanShape, CB_SETCURSEL, 0, 0);
+    g_scanAutoCopy = make_check(hwnd, L"Копировать ID", IDC_SCAN_AUTOCOPY, 470, 454, 120, 22);
+    g_scanSound = make_check(hwnd, L"Звук", IDC_SCAN_SOUND, 600, 454, 100, 22);
     make_button(hwnd, L"Сохранить", IDC_SAVE_SCAN, 260, 486, 136, 28);
     make_button(hwnd, L"Сканировать", IDC_SCAN_TEST, 406, 486, 142, 28);
     make_button(hwnd, L"Показать область", IDC_SCAN_PREVIEW, 558, 486, 142, 28);
