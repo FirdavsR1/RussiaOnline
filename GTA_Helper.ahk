@@ -5,8 +5,8 @@
 Persistent
 SendMode "Event"
 
-; Russia Online Helper 2.18.1
-helperVersion := "2.18.1"
+; Russia Online Helper 2.18.2
+helperVersion := "2.18.2"
 ; Свои SendEvent не должны запускать собственные горячие клавиши и сокращения.
 A_SendLevel := 0
 
@@ -57,7 +57,7 @@ lastPasteId := ""
 
 DefaultConfig() {
     cfg := {
-        version: "2.18.1",
+        version: "2.18.2",
         settings: {
             editorKey: "^!e",
             overlayKey: "^!h",
@@ -1174,7 +1174,7 @@ RegisterAllHotkeys() {
             errors.Push("Подсказки: " . err)
     }
 
-    HotIf(Func("IsGameHotkeyContext"))
+    HotIf(IsGameHotkeyContext)
     gameKeys := [
         [s.reportKey, ToggleReportMode, true, "Обращения"],
         [s.reportKeyAlt, ToggleReportMode, true, "Обращения (доп.)"],
@@ -1191,7 +1191,7 @@ RegisterAllHotkeys() {
 
     ; Игровые бинды и клавиша подсказок не перехватывают ввод в чате,
     ; обращениях и других текстовых полях.
-    HotIf(Func("IsGameBindContext"))
+    HotIf(IsGameBindContext)
     overlayGameKeys := [
         [s.overlayGameKey, "Подсказки в игре"],
         [s.overlayGameKeyAlt, "Подсказки в игре (доп.)"]
@@ -1210,7 +1210,7 @@ RegisterAllHotkeys() {
         if (err != "")
             errors.Push("Бинд «" . bind.name . "»: " . err)
     }
-    HotIf(Func("IsGameHotkeyContext"))
+    HotIf(IsGameHotkeyContext)
     if (s.chatKey != "") {
         err := RegisterHotkey(s.chatKey, MarkChatInput, true)
         if (err != "")
@@ -1220,7 +1220,7 @@ RegisterAllHotkeys() {
         RegisterHotkey("Escape", ClearAllModes, true)
     RegisterHotkey("LButton", ResetHotstrings, true)
 
-    HotIf(Func("IsChatSubmitContext"))
+    HotIf(IsChatSubmitContext)
     if (s.submitKey != "") {
         err := RegisterHotkey(s.submitKey, HandleSubmitHotkey, false)
         if (err != "")
@@ -1243,11 +1243,11 @@ RegisterAllHotstrings() {
             continue
         context := item.context
         if (context = "chat")
-            HotIf(Func("IsChatTemplateContext"))
+            HotIf(IsChatTemplateContext)
         else if (context = "both")
-            HotIf(Func("IsAnyTemplateContext"))
+            HotIf(IsAnyTemplateContext)
         else
-            HotIf(Func("IsReportTemplateContext"))
+            HotIf(IsReportTemplateContext)
         variants := item.layoutVariants ? TriggerVariants(item.trigger) : [item.trigger]
         for variant in variants {
             typed := variant . " "
@@ -1259,7 +1259,7 @@ RegisterAllHotstrings() {
         }
     }
 
-    HotIf(Func("IsChatTemplateContext"))
+    HotIf(IsChatTemplateContext)
     for i, bind in config.binds {
         if (!bind.enabled || bind.type != "text" || bind.triggers = "")
             continue
@@ -1986,10 +1986,10 @@ BuildEditor() {
     templateLV.ModifyCol(3, 42)
     templateLV.ModifyCol(4, 180)
     templateLV.OnEvent("ItemFocus", TemplateFocused)
-    addTemplate := editorGui.Add("Button", "x16 y546 w110 h30", "+ Добавить")
-    addTemplate.OnEvent("Click", AddTemplate)
-    deleteTemplate := editorGui.Add("Button", "x+8 yp w100 h30", "Удалить")
-    deleteTemplate.OnEvent("Click", DeleteTemplate)
+    addTemplateBtn := editorGui.Add("Button", "x16 y546 w110 h30", "+ Добавить")
+    addTemplateBtn.OnEvent("Click", AddTemplate)
+    deleteTemplateBtn := editorGui.Add("Button", "x+8 yp w100 h30", "Удалить")
+    deleteTemplateBtn.OnEvent("Click", DeleteTemplate)
     upTemplate := editorGui.Add("Button", "x+8 yp w80 h30", "Выше")
     upTemplate.OnEvent("Click", MoveTemplateUp)
     downTemplate := editorGui.Add("Button", "x+8 yp w80 h30", "Ниже")
@@ -2029,8 +2029,8 @@ BuildEditor() {
     addKeys.OnEvent("Click", AddKeysBind)
     addSequence := editorGui.Add("Button", "x+6 yp w98 h30", "+ Цепочка")
     addSequence.OnEvent("Click", AddSequenceBind)
-    deleteBind := editorGui.Add("Button", "x16 y564 w100 h30", "Удалить")
-    deleteBind.OnEvent("Click", DeleteBind)
+    deleteBindBtn := editorGui.Add("Button", "x16 y564 w100 h30", "Удалить")
+    deleteBindBtn.OnEvent("Click", DeleteBind)
     testBind := editorGui.Add("Button", "x+8 yp w100 h30", "Проверить")
     testBind.OnEvent("Click", TestCurrentBind)
     upBind := editorGui.Add("Button", "x+8 yp w80 h30", "Выше")
@@ -2074,10 +2074,10 @@ BuildEditor() {
     answerLV.ModifyCol(3, 42)
     answerLV.ModifyCol(4, 138)
     answerLV.OnEvent("ItemFocus", AnswerFocused)
-    addAnswer := editorGui.Add("Button", "x16 y528 w160 h30", "+ Кнопка обращения")
-    addAnswer.OnEvent("Click", AddAnswer)
-    deleteAnswer := editorGui.Add("Button", "x+8 yp w100 h30", "Удалить")
-    deleteAnswer.OnEvent("Click", DeleteAnswer)
+    addAnswerBtn := editorGui.Add("Button", "x16 y528 w160 h30", "+ Кнопка обращения")
+    addAnswerBtn.OnEvent("Click", AddAnswer)
+    deleteAnswerBtn := editorGui.Add("Button", "x+8 yp w100 h30", "Удалить")
+    deleteAnswerBtn.OnEvent("Click", DeleteAnswer)
     layoutAnswer := editorGui.Add("Button", "x+8 yp w150 h30", "Двигать / размер")
     layoutAnswer.OnEvent("Click", StartLayoutEditor)
     resetAnswerPos := editorGui.Add("Button", "x16 y564 w170 h30", "Сбросить позицию")
