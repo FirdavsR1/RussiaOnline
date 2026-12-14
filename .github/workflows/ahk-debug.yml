@@ -19,6 +19,8 @@ jobs:
           gh release download v2.0.34 --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_*.zip' --dir "$env:RUNNER_TEMP\ahk" --clobber
           Expand-Archive "$env:RUNNER_TEMP\ahk\AutoHotkey_*.zip" "$env:RUNNER_TEMP\ahk\unzipped" -Force
       - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $exe = Get-ChildItem "$env:RUNNER_TEMP\ahk\unzipped" -Recurse -Filter AutoHotkey64.exe | Select-Object -First 1
           & $exe.FullName /ErrorStdOut "$env:GITHUB_WORKSPACE\.github\debug\Repro.ahk"
