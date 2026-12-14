@@ -2259,6 +2259,16 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     else ui_set_status(L"Окно GTA не найдено. Сначала запустите игру.");
                     return 0;
                 case IDC_TEST_REPORT: show_report_preview(); return 0;
+                case IDC_REPORT_AUTOSEND:
+                    if (code == BN_CLICKED) {
+                        g_config.report.auto_send =
+                            SendMessageW((HWND)lParam, BM_GETCHECK, 0, 0) == BST_CHECKED;
+                        config_save();
+                        ui_set_status(g_config.report.auto_send
+                            ? L"Автоотправка включена: после вставки будет нажат Enter."
+                            : L"Автоотправка выключена: вставка остановится перед Enter.");
+                    }
+                    return 0;
                 case IDC_ANSWER_TOGGLE:
                     toggle_answer_ui();
                     return 0;

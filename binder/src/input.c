@@ -1122,6 +1122,24 @@ static int send_vk(WORD vk) {
     return SendInput(2, in, sizeof(INPUT)) == 2;
 }
 
+/* Игровой чат может опрашивать клавиатуру по кадрам. Мгновенная пара
+   keydown/keyup иногда проходит между опросами, поэтому Enter отправляется
+   скан-кодом и удерживается несколько кадров. */
+static int send_enter_key(void) {
+    INPUT in[2];
+    WORD scan = (WORD)MapVirtualKeyW(VK_RETURN, MAPVK_VK_TO_VSC);
+    memset(in, 0, sizeof(in));
+    in[0].type = INPUT_KEYBOARD;
+    in[0].ki.wScan = scan;
+    in[0].ki.dwFlags = KEYEVENTF_SCANCODE;
+    in[1].type = INPUT_KEYBOARD;
+    in[1].ki.wScan = scan;
+    in[1].ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
+    if (SendInput(1, &in[0], sizeof(INPUT)) != 1) return 0;
+    Sleep(60);
+    return SendInput(1, &in[1], sizeof(INPUT)) == 1;
+}
+
 static int send_key_combo(const char *text) {
     UINT mods = 0, vk = 0;
     INPUT in[16];
@@ -1426,7 +1444,7 @@ static int execute_sequence(const char *value) {
                 paste_wide_text(wide);
                 free(wide);
                 Sleep(60);
-                send_vk(VK_RETURN);
+                send_enter_key();
                 g_chatMode = 0;
                 steps++;
                 Sleep(180);
@@ -1538,12 +1556,15 @@ static DWORD WINAPI exec_worker(LPVOID param) {
         if (work->chat_command && b->send_enter) do_enter = 1;
         if (do_enter) {
             Sleep(60);
-            send_vk(VK_RETURN);
+            send_enter_key();
             g_chatMode = 0;
         }
     }
     if (!work->from_trigger && b->send_enter) {
-        send_vk(VK_RETURN);
+        /* После вставки даём полю применить текст и только затем
+           удерживаем Enter, чтобы игра гарантированно увидела нажатие. */
+        Sleep(120);
+        send_enter_key();
         if (b->type != ACTION_KEYS && b->open_chat) g_chatMode = 0;
     }
 
