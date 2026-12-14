@@ -1,0 +1,26 @@
+name: AHK debug
+on:
+  push:
+    paths:
+      - '.github/debug/**'
+      - '.github/workflows/ahk-debug.yml'
+  workflow_dispatch:
+jobs:
+  debug:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\ahk" | Out-Null
+          gh release download v2.0.34 --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_*.zip' --dir "$env:RUNNER_TEMP\ahk" --clobber
+          Expand-Archive "$env:RUNNER_TEMP\ahk\AutoHotkey_*.zip" "$env:RUNNER_TEMP\ahk\unzipped" -Force
+      - shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\ahk\unzipped" -Recurse -Filter AutoHotkey64.exe | Select-Object -First 1
+          & $exe.FullName /ErrorStdOut "$env:GITHUB_WORKSPACE\.github\debug\Repro.ahk"
+          Write-Host "exit=$LASTEXITCODE"
+          Get-Content "$env:GITHUB_WORKSPACE\.github\debug\result.txt" -ErrorAction SilentlyContinue
