@@ -1,6 +1,7 @@
-CAUGHT: Invalid base.
-D:\a\RussiaOnline\RussiaOnline\.github\debug\Repro.ahk (11) : [Object.Call] HotIf(Func("IsGameHotkeyContext"))
-D:\a\RussiaOnline\RussiaOnline\.github\debug\Repro.ahk (11) : [] HotIf(Func("IsGameHotkeyContext"))
-> Auto-execute
-
+direct name: OK
+Func inline: Invalid base.
+Func var: Invalid base.
+string name: Parameter #1 must match an existing #HotIf expression.
+lambda: OK
+expr: Parameter #1 must match an existing #HotIf expression.
 
