@@ -1174,7 +1174,7 @@ RegisterAllHotkeys() {
             errors.Push("Подсказки: " . err)
     }
 
-    HotIf(Func("IsGameHotkeyContext"))
+    HotIf(IsGameHotkeyContext)
     gameKeys := [
         [s.reportKey, ToggleReportMode, true, "Обращения"],
         [s.reportKeyAlt, ToggleReportMode, true, "Обращения (доп.)"],
@@ -1191,7 +1191,7 @@ RegisterAllHotkeys() {
 
     ; Игровые бинды и клавиша подсказок не перехватывают ввод в чате,
     ; обращениях и других текстовых полях.
-    HotIf(Func("IsGameBindContext"))
+    HotIf(IsGameBindContext)
     overlayGameKeys := [
         [s.overlayGameKey, "Подсказки в игре"],
         [s.overlayGameKeyAlt, "Подсказки в игре (доп.)"]
@@ -1210,7 +1210,7 @@ RegisterAllHotkeys() {
         if (err != "")
             errors.Push("Бинд «" . bind.name . "»: " . err)
     }
-    HotIf(Func("IsGameHotkeyContext"))
+    HotIf(IsGameHotkeyContext)
     if (s.chatKey != "") {
         err := RegisterHotkey(s.chatKey, MarkChatInput, true)
         if (err != "")
@@ -1220,7 +1220,7 @@ RegisterAllHotkeys() {
         RegisterHotkey("Escape", ClearAllModes, true)
     RegisterHotkey("LButton", ResetHotstrings, true)
 
-    HotIf(Func("IsChatSubmitContext"))
+    HotIf(IsChatSubmitContext)
     if (s.submitKey != "") {
         err := RegisterHotkey(s.submitKey, HandleSubmitHotkey, false)
         if (err != "")
@@ -1243,11 +1243,11 @@ RegisterAllHotstrings() {
             continue
         context := item.context
         if (context = "chat")
-            HotIf(Func("IsChatTemplateContext"))
+            HotIf(IsChatTemplateContext)
         else if (context = "both")
-            HotIf(Func("IsAnyTemplateContext"))
+            HotIf(IsAnyTemplateContext)
         else
-            HotIf(Func("IsReportTemplateContext"))
+            HotIf(IsReportTemplateContext)
         variants := item.layoutVariants ? TriggerVariants(item.trigger) : [item.trigger]
         for variant in variants {
             typed := variant . " "
@@ -1259,7 +1259,7 @@ RegisterAllHotstrings() {
         }
     }
 
-    HotIf(Func("IsChatTemplateContext"))
+    HotIf(IsChatTemplateContext)
     for i, bind in config.binds {
         if (!bind.enabled || bind.type != "text" || bind.triggers = "")
             continue

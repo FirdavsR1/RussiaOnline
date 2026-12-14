@@ -25,18 +25,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $exe = Get-ChildItem "$env:RUNNER_TEMP\ahk\unzipped" -Recurse -Filter AutoHotkey64.exe | Select-Object -First 1
-          & $exe.FullName /ErrorStdOut "$env:GITHUB_WORKSPACE\.github\debug\Repro.ahk"
+          & $exe.FullName /ErrorStdOut "$env:GITHUB_WORKSPACE\.github\debug\FullSmoke.ahk"
           Write-Host "exit=$LASTEXITCODE"
       - name: Save debug result
         if: always()
         shell: pwsh
         run: |
-          $result = Get-Content "$env:GITHUB_WORKSPACE\.github\debug\result.txt" -Raw -ErrorAction SilentlyContinue
+          $result = Get-Content "$env:GITHUB_WORKSPACE\.github\debug\full-result.txt" -Raw -ErrorAction SilentlyContinue
           if (-not $result) { $result = 'NO RESULT FILE' }
           Write-Host $result
-          Set-Content "$env:GITHUB_WORKSPACE\.github\debug\result-ci.txt" $result
+          Set-Content "$env:GITHUB_WORKSPACE\.github\debug\full-result-ci.txt" $result
           git config user.name 'debug-bot'
           git config user.email 'debug@example.invalid'
-          git add "$env:GITHUB_WORKSPACE\.github\debug\result-ci.txt"
+          git add "$env:GITHUB_WORKSPACE\.github\debug\full-result-ci.txt"
           git commit -m 'CI debug result'
           git push origin HEAD:arena/cc8019c2-russiaonline
