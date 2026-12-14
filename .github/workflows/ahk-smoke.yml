@@ -1,0 +1,37 @@
+name: AHK compatibility smoke
+
+on:
+  push:
+    paths:
+      - 'GTA_Helper.ahk'
+      - '.github/ahk-smoke/**'
+      - '.github/workflows/ahk-smoke.yml'
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        ahk: ['v2.0.2', 'v2.0.18', 'v2.0.34']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download AutoHotkey ${{ matrix.ahk }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\ahk" | Out-Null
+          gh release download ${{ matrix.ahk }} --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_*.zip' --dir "$env:RUNNER_TEMP\ahk" --clobber
+          Expand-Archive "$env:RUNNER_TEMP\ahk\AutoHotkey_*.zip" "$env:RUNNER_TEMP\ahk\unzipped" -Force
+      - name: Run AHK smoke test
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "$env:RUNNER_TEMP\ahk\unzipped" -Recurse -Filter AutoHotkey64.exe | Select-Object -First 1
+          if (-not $exe) { throw 'AutoHotkey64.exe not found' }
+          & $exe.FullName /ErrorStdOut "$env:GITHUB_WORKSPACE\.github\ahk-smoke\AhkSmoke.ahk"
+          $code = $LASTEXITCODE
+          Write-Host "AHK exit code: $code"
+          if ($code -ne 0) { exit $code }

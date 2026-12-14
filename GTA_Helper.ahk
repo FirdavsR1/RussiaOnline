@@ -5,7 +5,7 @@
 Persistent
 SendMode "Event"
 
-helperVersion := "2.18"
+helperVersion := "2.18.1"
 ; Свои SendEvent не должны запускать собственные горячие клавиши и сокращения.
 A_SendLevel := 0
 
@@ -56,7 +56,7 @@ lastPasteId := ""
 
 DefaultConfig() {
     cfg := {
-        version: "2.18",
+        version: "2.18.1",
         settings: {
             editorKey: "^!e",
             overlayKey: "^!h",
@@ -171,8 +171,11 @@ CloneConfig(cfg) {
 }
 
 ToInt(value, fallback := 0) {
-    try return Integer(value)
-    catch return fallback
+    try {
+        return Integer(value)
+    } catch {
+        return fallback
+    }
 }
 
 ClampInt(value, low, high) {
@@ -243,8 +246,11 @@ DecodeValue(value) {
 
 ReadConfigValue(section, key, fallback := "") {
     global configPath
-    try return IniRead(configPath, section, key, fallback)
-    catch return fallback
+    try {
+        return IniRead(configPath, section, key, fallback)
+    } catch {
+        return fallback
+    }
 }
 
 ReadConfigInt(section, key, fallback := 0) {
