@@ -5,8 +5,8 @@
 Persistent
 SendMode "Event"
 
-; Russia Online Helper 2.18.1
-helperVersion := "2.18.1"
+; Russia Online Helper 2.18.2
+helperVersion := "2.18.2"
 ; Свои SendEvent не должны запускать собственные горячие клавиши и сокращения.
 A_SendLevel := 0
 
@@ -57,7 +57,7 @@ lastPasteId := ""
 
 DefaultConfig() {
     cfg := {
-        version: "2.18.1",
+        version: "2.18.2",
         settings: {
             editorKey: "^!e",
             overlayKey: "^!h",
