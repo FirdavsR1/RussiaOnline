@@ -2461,7 +2461,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 KillTimer(hwnd, 3);
                 input_admin_trigger_timer();
             } else if (wParam == 4) {
-                int toggle_down = !g_captureActive && input_hotkey_is_down(g_config.toggle_hotkey);
+                int toggle_down;
+                input_tick();
+                toggle_down = !g_captureActive && input_hotkey_is_down(g_config.toggle_hotkey);
                 if (toggle_down && !g_togglePollDown) {
                     g_togglePollDown = 1;
                     ui_toggle_guarded();

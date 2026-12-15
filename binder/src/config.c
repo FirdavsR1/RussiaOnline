@@ -648,13 +648,22 @@ int config_load(void) {
 }
 
 int config_save(void) {
-    cJSON *root = cJSON_CreateObject();
-    cJSON *cats = cJSON_CreateArray();
-    cJSON *binds = cJSON_CreateArray();
+    cJSON *root;
+    cJSON *cats;
+    cJSON *binds;
     wchar_t path[MAX_PATH];
     char *printed;
     int ok, i, j;
 
+    /* Любое сохранение может изменить состав или порядок биндов. Номер
+       ревизии позволяет input.c перестроить кэш горячих клавиш даже
+       тогда, когда изменилась только соседняя запись (например, удалена
+       кнопка обращения перед обычным биндом). */
+    g_config.revision++;
+    if (!g_config.revision) g_config.revision = 1;
+    root = cJSON_CreateObject();
+    cats = cJSON_CreateArray();
+    binds = cJSON_CreateArray();
     cJSON_AddNumberToObject(root, "version", g_config.config_version ? g_config.config_version : 2);
     cJSON_AddStringToObject(root, "toggleHotkey", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
     cJSON_AddBoolToObject(root, "restoreClipboard", g_config.restore_clipboard);

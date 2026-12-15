@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.2.0"
+#define APP_VERSION "4.2.1"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -226,6 +226,10 @@ typedef struct {
     ScannerConfig scanner;
     ReportConfig report;
     int config_version;
+    /* Увеличивается при каждом сохранении. Позволяет вводу заметить
+       добавление/удаление биндов и перечитать горячие клавиши без
+       ручного повторного «Сохранить». */
+    unsigned long revision;
 } Config;
 
 extern HINSTANCE g_hInst;
@@ -274,6 +278,7 @@ int input_can_execute_bind(int index);
 HWND input_game_window(void);
 int input_validate_hotkey(const char *text);
 int input_hotkey_is_down(const char *text);
+void input_tick(void);
 int input_hotkey_equal(const char *a, const char *b);
 int input_normalize_hotkey(const char *text, char *out, size_t cap);
 const wchar_t *input_game_mode(void);
@@ -298,6 +303,7 @@ void report_overlay_init(void);
 void report_overlay_shutdown(void);
 void report_overlay_sync(int enabled);
 void report_overlay_hide(void);
+int report_overlay_is_button_point(int x, int y);
 void report_overlay_show_preview(void);
 int report_overlay_edit_mode(int enable);
 void report_overlay_reset_layout(void);

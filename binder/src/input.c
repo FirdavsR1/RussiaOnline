@@ -36,8 +36,31 @@ static BYTE g_physDown[256];
 static BYTE g_swallowKeyUp[256];
 static int g_adminPendingBind = -1;
 static int g_adminPendingErase = 0;
-static BYTE g_bindFallback[MAX_BINDS];
-static int g_scannerFallback = 0;
+
+typedef struct {
+    int bind_index;
+    UINT mods;
+    UINT vk;
+} CachedBindHotkey;
+
+/* Кэш только ускоряет hook: он не является источником истины. Ревизия
+   конфига меняется при каждом сохранении, поэтому после добавления или
+   удаления кнопки обращения индексы обычных биндов не могут остаться
+   привязанными к старым позициям. */
+static CachedBindHotkey g_bindHotkeys[MAX_BINDS];
+static int g_bindHotkeyCount = 0;
+static UINT g_scannerMods = 0;
+static UINT g_scannerVk = 0;
+static int g_scannerValid = 0;
+static unsigned long g_hotkeyCacheRevision = 0;
+static int g_hotkeyCacheValid = 0;
+static BYTE g_asyncDown[256];
+static DWORD g_lastKeyEventTick[256];
+static DWORD g_lastKeyboardHookTick = 0;
+static DWORD g_hookMismatchSince = 0;
+static DWORD g_lastHookRecover = 0;
+static int g_hookRecoverPending = 0;
+static volatile DWORD g_lastInjectedInputTick = 0;
 
 static void cancel_admin_trigger(void) {
     g_adminPendingBind = -1;
@@ -80,8 +103,19 @@ static void post_chat_command_message(int index, int erase_chars, int force_ente
 }
 
 static int physical_key_down(UINT vk) {
-    if (vk < 256 && g_physDown[vk]) return 1;
-    return (GetAsyncKeyState((int)vk) & 0x8000) != 0;
+    int async_down = (GetAsyncKeyState((int)vk) & 0x8000) != 0;
+    if (vk < 256 && g_physDown[vk]) {
+        /* Для поглощённой клавиши GetAsyncKeyState может показать
+           отпускание, пока она физически ещё зажата (особенно при захвате
+           сочетания). Доверяем состоянию hook. */
+        if (g_swallowKeyUp[vk]) return 1;
+        /* Hook мог пропустить отпускание (Alt+Tab, блокировка сеанса,
+           зависший кадр игры). Не даём старому состоянию навсегда
+           заблокировать модификаторы бинда. */
+        if (!async_down) g_physDown[vk] = 0;
+        else return 1;
+    }
+    return async_down;
 }
 
 static int physical_ctrl_down(void) {
@@ -547,27 +581,25 @@ static int numpad_vk_from_scan(const KBDLLHOOKSTRUCT *k) {
     return 0;
 }
 
-static int numpad_bind_from_key(const KBDLLHOOKSTRUCT *k) {
-    int physical_vk = numpad_vk_from_scan(k);
-    int i;
-    if (!physical_vk) return -1;
-    for (i = 0; i < g_config.bind_count; i++) {
-        Bind *b = &g_config.binds[i];
-        UINT mods = 0, vk = 0;
-        if (!b->enabled || b->is_answer || !b->hotkey || !*b->hotkey) continue;
-        if (!parse_hotkey(b->hotkey, &mods, &vk)) continue;
-        if ((int)vk != physical_vk) continue;
-        if (!hotkey_modifiers_match(mods)) continue;
-        return i;
-    }
-    return -1;
-}
-
 static LRESULT CALLBACK mouse_proc(int code, WPARAM wParam, LPARAM lParam) {
     MSLLHOOKSTRUCT *m = (MSLLHOOKSTRUCT *)lParam;
     if (code == HC_ACTION && m && !(m->flags & LLMHF_INJECTED)) {
         if (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN) {
-            if (input_is_game_active()) clear_typed();
+            if (input_is_game_active()) {
+                clear_typed();
+                /* Кнопки быстрого взаимодействия закрывают игровое окно
+                   обращений, но Binder об этом не узнаёт. Клик по игре вне
+                   наших кнопок означает смену состояния: прячем панель. */
+                if (g_reportMode && !report_overlay_is_editing()
+                    && !report_overlay_is_button_point(m->pt.x, m->pt.y)) {
+                    g_reportMode = 0;
+                    g_chatMode = 0;
+                    clear_typed();
+                    /* Не ждём следующего тика таймера: панель должна
+                       исчезнуть вместе с игровым окном обращений. */
+                    report_overlay_hide();
+                }
+            }
         }
     }
     return CallNextHookEx(g_mouseHook, code, wParam, lParam);
@@ -581,24 +613,40 @@ static int hotkey_vk_matches_key(const KBDLLHOOKSTRUCT *k, UINT vk) {
     return k->vkCode == vk;
 }
 
-static int fallback_bind_from_key(const KBDLLHOOKSTRUCT *k) {
+static void refresh_hotkey_cache(int force) {
     int i;
+    if (!force && g_hotkeyCacheValid && g_hotkeyCacheRevision == g_config.revision) return;
+    g_hotkeyCacheValid = 1;
+    g_hotkeyCacheRevision = g_config.revision;
+    g_bindHotkeyCount = 0;
+    g_scannerValid = parse_hotkey(g_config.scanner.hotkey, &g_scannerMods, &g_scannerVk);
     for (i = 0; i < g_config.bind_count && i < MAX_BINDS; i++) {
         Bind *b = &g_config.binds[i];
         UINT mods = 0, vk = 0;
-        if (!g_bindFallback[i] || !b->enabled || b->is_answer || !b->hotkey || !*b->hotkey) continue;
+        if (!b->enabled || b->is_answer || !b->hotkey || !*b->hotkey) continue;
         if (!parse_hotkey(b->hotkey, &mods, &vk)) continue;
-        if (k->vkCode != vk || !hotkey_modifiers_match(mods)) continue;
-        return i;
+        g_bindHotkeys[g_bindHotkeyCount].bind_index = i;
+        g_bindHotkeys[g_bindHotkeyCount].mods = mods;
+        g_bindHotkeys[g_bindHotkeyCount].vk = vk;
+        g_bindHotkeyCount++;
+    }
+}
+
+static int fallback_bind_from_key(const KBDLLHOOKSTRUCT *k) {
+    int i;
+    for (i = 0; i < g_bindHotkeyCount; i++) {
+        Bind *b = &g_config.binds[g_bindHotkeys[i].bind_index];
+        if (!b->enabled || b->is_answer) continue;
+        if (!hotkey_vk_matches_key(k, g_bindHotkeys[i].vk)) continue;
+        if (!hotkey_modifiers_match(g_bindHotkeys[i].mods)) continue;
+        return g_bindHotkeys[i].bind_index;
     }
     return -1;
 }
 
 static int scanner_hotkey_match(const KBDLLHOOKSTRUCT *k) {
-    UINT mods = 0, vk = 0;
-    if (!g_scannerFallback) return 0;
-    if (!parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) return 0;
-    return hotkey_vk_matches_key(k, vk) && hotkey_modifiers_match(mods);
+    if (!g_scannerValid) return 0;
+    return hotkey_vk_matches_key(k, g_scannerVk) && hotkey_modifiers_match(g_scannerMods);
 }
 
 static int scanner_fallback_key(const KBDLLHOOKSTRUCT *k) {
@@ -618,11 +666,22 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     KBDLLHOOKSTRUCT *k = (KBDLLHOOKSTRUCT *)lParam;
     int down;
 
+    g_lastKeyboardHookTick = GetTickCount();
     if (code != HC_ACTION || !k) return CallNextHookEx(g_hook, code, wParam, lParam);
     if (k->flags & LLKHF_INJECTED) return CallNextHookEx(g_hook, code, wParam, lParam);
 
     down = (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN);
-    if (k->vkCode < 256) g_physDown[k->vkCode] = down ? 1 : 0;
+    if (k->vkCode < 256) {
+        g_lastKeyEventTick[k->vkCode] = GetTickCount();
+        /* Если keyup потерялся при Alt+Tab/блокировке, новый физический
+           keydown всё равно обязан начать бинд заново. Повторы той же
+           удерживаемой клавиши этот флаг не сбрасывают. */
+        if (down && !g_physDown[k->vkCode]) {
+            g_keyDown[k->vkCode] = 0;
+            g_swallowKeyUp[k->vkCode] = 0;
+        }
+        g_physDown[k->vkCode] = down ? 1 : 0;
+    }
 
     if (g_captureActive && down) {
         if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
@@ -687,15 +746,6 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         }
     }
 
-    {
-        int numpad_bind = numpad_bind_from_key(k);
-        if (numpad_bind >= 0 && input_can_execute_bind(numpad_bind)) {
-            if (k->vkCode < 256) g_swallowKeyUp[k->vkCode] = 1;
-            if (key_is_down_once(k->vkCode)) post_execute_message(numpad_bind, 0, 0, 0);
-            return 1;
-        }
-    }
-
     if (k->vkCode == VK_ESCAPE) {
         if (key_is_down_once(k->vkCode)) reset_modes();
         return CallNextHookEx(g_hook, code, wParam, lParam);
@@ -743,6 +793,18 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
                 g_reportMode = 0;
                 g_chatMode = 0;
                 clear_typed();
+            }
+            return CallNextHookEx(g_hook, code, wParam, lParam);
+        }
+        /* Enter/Space по быстрой кнопке взаимодействия закрывает игровое
+           окно. Сбрасываем режим, чтобы панель Binder не оставалась
+           поверх уже закрытого раздела. */
+        if (k->vkCode == VK_RETURN || k->vkCode == VK_SPACE) {
+            if (key_is_down_once(k->vkCode)) {
+                g_reportMode = 0;
+                g_chatMode = 0;
+                clear_typed();
+                if (!report_overlay_is_editing()) report_overlay_hide();
             }
             return CallNextHookEx(g_hook, code, wParam, lParam);
         }
@@ -1006,6 +1068,87 @@ int input_hotkey_is_down(const char *text) {
     return hotkey_vk_is_down(vk);
 }
 
+static void recover_input_hooks(void) {
+    DWORD now = GetTickCount();
+    int vk;
+    if (now - g_lastHookRecover < 2000) return;
+    g_lastHookRecover = now;
+    g_hookRecoverPending = 0;
+    g_hookMismatchSince = 0;
+    if (g_hook) UnhookWindowsHookEx(g_hook);
+    if (g_mouseHook) UnhookWindowsHookEx(g_mouseHook);
+    g_hook = SetWindowsHookExW(WH_KEYBOARD_LL, keyboard_proc, GetModuleHandleW(NULL), 0);
+    g_mouseHook = SetWindowsHookExW(WH_MOUSE_LL, mouse_proc, GetModuleHandleW(NULL), 0);
+    for (vk = 1; vk < 256; vk++) {
+        int down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        g_asyncDown[vk] = (BYTE)down;
+        g_physDown[vk] = (BYTE)down;
+        g_keyDown[vk] = down;
+        g_swallowKeyUp[vk] = 0;
+        g_lastKeyEventTick[vk] = now;
+    }
+    if (!g_hook || !g_mouseHook) {
+        ui_set_status(L"Не удалось восстановить клавиатурный hook. Перезапустите Binder.");
+    }
+}
+
+void input_tick(void) {
+    int vk;
+    int mismatch = 0;
+    DWORD now = GetTickCount();
+    int game_active;
+    int recent_injected;
+    /* Разбор конфига выполняется в таймере, а не внутри low-level hook:
+       hook не должен зависеть от количества записей и времени парсинга. */
+    refresh_hotkey_cache(0);
+    game_active = input_is_game_active();
+    recent_injected = now - g_lastInjectedInputTick < 350;
+    /* Во время захвата сочетания поглощённые модификаторы специально
+       живут по событиям hook: GetAsyncKeyState здесь не источник истины. */
+    if (g_captureActive) return;
+    /* Windows иногда не доставляет hook отпускание клавиши (Alt+Tab,
+       блокировка, тяжёлый кадр игры). Сбрасываем только те состояния,
+       которые противоречат физической клавиатуре. */
+    for (vk = 1; vk < 256; vk++) {
+        int async_down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        g_asyncDown[vk] = (BYTE)async_down;
+        if (async_down != g_physDown[vk] && !g_swallowKeyUp[vk]) mismatch = 1;
+        if (g_swallowKeyUp[vk]) {
+            /* Поглощённая клавиша могла остаться зажатой. Если событий
+               по ней давно не было, считаем отпускание потерянным. */
+            if (now - g_lastKeyEventTick[vk] > 2000) {
+                g_keyDown[vk] = 0;
+                g_physDown[vk] = 0;
+                g_swallowKeyUp[vk] = 0;
+            }
+            continue;
+        }
+        if (!async_down) {
+            g_keyDown[vk] = 0;
+            g_physDown[vk] = 0;
+        }
+    }
+    /* Если Windows молча сняла low-level hook, состояние физической
+       клавиатуры расходится с тем, что видел hook. Восстанавливаем его
+       без участия пользователя; раньше это внешне лечилось только
+       повторным сохранением биндов. Собственные SendInput-события не
+       считаем признаком поломки: hook намеренно их пропускает. */
+    if (game_active && !recent_injected) {
+        if (mismatch) {
+            if (!g_hookMismatchSince) g_hookMismatchSince = now;
+            if (now - g_hookMismatchSince >= 120
+                && now - g_lastKeyboardHookTick >= 120) {
+                g_hookRecoverPending = 1;
+            }
+        } else {
+            g_hookMismatchSince = 0;
+        }
+    } else {
+        g_hookMismatchSince = 0;
+    }
+    if (g_hookRecoverPending) recover_input_hooks();
+}
+
 void input_unregister_hotkeys(void) {
     int i;
     UnregisterHotKey(g_hwnd, HOTKEY_TOGGLE_ID);
@@ -1017,11 +1160,9 @@ void input_unregister_hotkeys(void) {
 
 void input_register_hotkeys(void) {
     UINT mods, vk;
-    int i;
+    refresh_hotkey_cache(1);
     if (!g_hwnd) return;
     input_unregister_hotkeys();
-    memset(g_bindFallback, 0, sizeof(g_bindFallback));
-    g_scannerFallback = 0;
     if (parse_hotkey(g_config.toggle_hotkey, &mods, &vk)) {
         /* Открытие панели остаётся по-настоящему глобальным. Даже если
            Windows не даёт зарегистрировать клавишу, работают hook и опрос. */
@@ -1030,13 +1171,9 @@ void input_register_hotkeys(void) {
     /* Сканер и бинды обрабатывает low-level hook только пока активна GTA.
        RegisterHotKey делает клавишу глобальной: например, назначенный на
        сканер «3» переставал печататься в браузере. Теперь вне игры все
-       нажатия проходят в обычную программу без перехвата. */
-    if (parse_hotkey(g_config.scanner.hotkey, &mods, &vk)) g_scannerFallback = 1;
-    for (i = 0; i < g_config.bind_count && i < MAX_BINDS; i++) {
-        Bind *b = &g_config.binds[i];
-        if (!b->enabled || b->is_answer || !b->hotkey || !*b->hotkey) continue;
-        if (parse_hotkey(b->hotkey, &mods, &vk)) g_bindFallback[i] = 1;
-    }
+       нажатия проходят в обычную программу без перехвата. Кэш hook
+       перестраивается по ревизии конфига, поэтому повторное «Сохранить»
+       не требуется для оживления клавиш после сдвига индексов. */
 }
 
 void input_capture_hotkey(int target) {
@@ -1046,6 +1183,11 @@ void input_capture_hotkey(int target) {
     /* Если пользователь передумал и ушёл в игру, не оставляем перехват
        клавиатуры навсегда. */
     if (g_hwnd) SetTimer(g_hwnd, 7, 10000, NULL);
+}
+
+static UINT send_input_tracked(UINT count, INPUT *inputs, int size) {
+    g_lastInjectedInputTick = GetTickCount();
+    return SendInput(count, inputs, size);
 }
 
 static int click_report_field(void) {
@@ -1073,7 +1215,7 @@ static int click_report_field(void) {
     in[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
     in[1].type = INPUT_MOUSE;
     in[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
-    return SendInput(2, in, sizeof(INPUT)) == 2;
+    return send_input_tracked(2, in, sizeof(INPUT)) == 2;
 }
 
 static int send_paste(void) {
@@ -1089,7 +1231,7 @@ static int send_paste(void) {
     in[3].type = INPUT_KEYBOARD;
     in[3].ki.wVk = VK_CONTROL;
     in[3].ki.dwFlags = KEYEVENTF_KEYUP;
-    return SendInput(4, in, sizeof(INPUT)) == 4;
+    return send_input_tracked(4, in, sizeof(INPUT)) == 4;
 }
 
 static int send_backspaces(int count) {
@@ -1106,7 +1248,7 @@ static int send_backspaces(int count) {
         in[i * 2 + 1].ki.wVk = VK_BACK;
         in[i * 2 + 1].ki.dwFlags = KEYEVENTF_KEYUP;
     }
-    sent = (int)SendInput(count * 2, in, sizeof(INPUT));
+    sent = (int)send_input_tracked(count * 2, in, sizeof(INPUT));
     free(in);
     return sent == count * 2;
 }
@@ -1119,7 +1261,7 @@ static int send_vk(WORD vk) {
     in[1].type = INPUT_KEYBOARD;
     in[1].ki.wVk = vk;
     in[1].ki.dwFlags = KEYEVENTF_KEYUP;
-    return SendInput(2, in, sizeof(INPUT)) == 2;
+    return send_input_tracked(2, in, sizeof(INPUT)) == 2;
 }
 
 /* Игровой чат может опрашивать клавиатуру по кадрам. Мгновенная пара
@@ -1135,9 +1277,9 @@ static int send_enter_key(void) {
     in[1].type = INPUT_KEYBOARD;
     in[1].ki.wScan = scan;
     in[1].ki.dwFlags = KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP;
-    if (SendInput(1, &in[0], sizeof(INPUT)) != 1) return 0;
+    if (send_input_tracked(1, &in[0], sizeof(INPUT)) != 1) return 0;
     Sleep(60);
-    return SendInput(1, &in[1], sizeof(INPUT)) == 1;
+    return send_input_tracked(1, &in[1], sizeof(INPUT)) == 1;
 }
 
 static int send_key_combo(const char *text) {
@@ -1158,7 +1300,7 @@ static int send_key_combo(const char *text) {
     if (mods & MOD_ALT) ADD_KEY(VK_MENU, KEYEVENTF_KEYUP);
     if (mods & MOD_CONTROL) ADD_KEY(VK_CONTROL, KEYEVENTF_KEYUP);
 #undef ADD_KEY
-    return SendInput(n, in, sizeof(INPUT)) == (UINT)n;
+    return send_input_tracked(n, in, sizeof(INPUT)) == (UINT)n;
 }
 
 typedef struct {
