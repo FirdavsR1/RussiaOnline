@@ -242,23 +242,17 @@ static int create_buffer(const unsigned char *data, UINT32 bytes, void **buffer_
     return ok;
 }
 
-static int create_ocr_engine(IOcrEngineStatics *statics, IOcrEngine **engine) {
-    HRESULT hr = statics->lpVtbl->TryCreateFromUserProfileLanguages(statics, engine);
+static int try_ocr_language(IOcrEngineStatics *statics, IOcrEngine **engine, const wchar_t *tag_text) {
     ILanguageFactory *language_factory = NULL;
     void *language = NULL;
-    HSTRING cls;
+    HSTRING cls = make_hstring(L"Windows.Globalization.Language");
     HSTRING tag;
-    if (SUCCEEDED(hr) && *engine) return 1;
-    if (*engine) {
-        (*engine)->lpVtbl->Release(*engine);
-        *engine = NULL;
-    }
-    cls = make_hstring(L"Windows.Globalization.Language");
+    HRESULT hr;
     if (!cls) return 0;
     hr = pRoGetActivationFactory(cls, &IID_ILanguageFactory_local, (void **)&language_factory);
     pWindowsDeleteString(cls);
     if (FAILED(hr) || !language_factory) return 0;
-    tag = make_hstring(L"en-US");
+    tag = make_hstring(tag_text);
     if (tag) {
         hr = language_factory->lpVtbl->CreateLanguage(language_factory, tag, &language);
         pWindowsDeleteString(tag);
@@ -268,7 +262,25 @@ static int create_ocr_engine(IOcrEngineStatics *statics, IOcrEngine **engine) {
     }
     if (language) ((IUnknown *)language)->lpVtbl->Release((IUnknown *)language);
     language_factory->lpVtbl->Release(language_factory);
-    return SUCCEEDED(hr) && *engine;
+    return SUCCEEDED(hr) && *engine != NULL;
+}
+
+static int create_ocr_engine(IOcrEngineStatics *statics, IOcrEngine **engine) {
+    HRESULT hr;
+    *engine = NULL;
+    /* Игровой раздел «Обращения» русский. На английской Windows язык
+       профиля давал английский OCR, который не видел кириллицу, поэтому
+       сначала явно запрашиваем русский распознаватель. Если его нет,
+       сохраняем прежние варианты. Для Static ID цифры работают в любом
+       из этих языков. */
+    if (try_ocr_language(statics, engine, L"ru-RU")) return 1;
+    hr = statics->lpVtbl->TryCreateFromUserProfileLanguages(statics, engine);
+    if (SUCCEEDED(hr) && *engine) return 1;
+    if (*engine) {
+        (*engine)->lpVtbl->Release(*engine);
+        *engine = NULL;
+    }
+    return try_ocr_language(statics, engine, L"en-US");
 }
 
 int winrt_ocr_is_available(void) {

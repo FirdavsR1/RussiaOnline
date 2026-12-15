@@ -85,6 +85,11 @@ static int report_marker_line(const wchar_t *raw_line) {
     if (contains_text(text, L"список") && (contains_text(text, L"обр")
         || contains_text(text, L"репорт"))) return 1;
     if (contains_text(text, L"нет") && contains_text(text, L"обращени")) return 1;
+    /* Короткий заголовок «ОБРАЩЕНИЯ»/«ОБРАЩЕНИЙ» тоже является
+       признаком открытого раздела. Ограничение по длине не даёт
+       сработать на обычном предложении внутри переписки. */
+    if (wcslen(text) <= 28 && (contains_text(text, L"обращения")
+        || contains_text(text, L"обращений"))) return 1;
     return 0;
 }
 
