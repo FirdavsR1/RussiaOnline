@@ -79,7 +79,7 @@ static int get_scan_region(RECT *out) {
     return out->right - out->left >= 40 && out->bottom - out->top >= 24;
 }
 
-static int capture_image(const RECT *rc, OcrImage *image) {
+int ocr_capture_screen(const RECT *rc, OcrImage *image) {
     HDC screen = NULL, mem = NULL;
     HBITMAP dib = NULL, old = NULL;
     BITMAPINFO bi;
@@ -622,7 +622,7 @@ static DWORD WINAPI scan_worker(LPVOID param) {
             set_status(L"Окно GTA не найдено");
             break;
         }
-        if (!capture_image(&rc, &capture)) {
+        if (!ocr_capture_screen(&rc, &capture)) {
             set_status(L"Не удалось получить изображение экрана");
             break;
         }

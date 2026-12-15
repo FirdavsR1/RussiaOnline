@@ -585,21 +585,7 @@ static LRESULT CALLBACK mouse_proc(int code, WPARAM wParam, LPARAM lParam) {
     MSLLHOOKSTRUCT *m = (MSLLHOOKSTRUCT *)lParam;
     if (code == HC_ACTION && m && !(m->flags & LLMHF_INJECTED)) {
         if (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN) {
-            if (input_is_game_active()) {
-                clear_typed();
-                /* Кнопки быстрого взаимодействия закрывают игровое окно
-                   обращений, но Binder об этом не узнаёт. Клик по игре вне
-                   наших кнопок означает смену состояния: прячем панель. */
-                if (g_reportMode && !report_overlay_is_editing()
-                    && !report_overlay_is_button_point(m->pt.x, m->pt.y)) {
-                    g_reportMode = 0;
-                    g_chatMode = 0;
-                    clear_typed();
-                    /* Не ждём следующего тика таймера: панель должна
-                       исчезнуть вместе с игровым окном обращений. */
-                    report_overlay_hide();
-                }
-            }
+            if (input_is_game_active()) clear_typed();
         }
     }
     return CallNextHookEx(g_mouseHook, code, wParam, lParam);
@@ -787,24 +773,14 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     }
 
     if (g_reportMode) {
-        /* Повторное 4 закрывает панель обращений так же, как Esc. */
+        /* При работающем автоопределении клавиша 4 не управляет панелью:
+           она видна, пока открыто окно обращений. Ручное закрытие
+           оставлено только для режима без OCR. */
         if (k->scanCode == 0x05) {
-            if (key_is_down_once(k->vkCode)) {
+            if (!report_watcher_available() && key_is_down_once(k->vkCode)) {
                 g_reportMode = 0;
                 g_chatMode = 0;
                 clear_typed();
-            }
-            return CallNextHookEx(g_hook, code, wParam, lParam);
-        }
-        /* Enter/Space по быстрой кнопке взаимодействия закрывает игровое
-           окно. Сбрасываем режим, чтобы панель Binder не оставалась
-           поверх уже закрытого раздела. */
-        if (k->vkCode == VK_RETURN || k->vkCode == VK_SPACE) {
-            if (key_is_down_once(k->vkCode)) {
-                g_reportMode = 0;
-                g_chatMode = 0;
-                clear_typed();
-                if (!report_overlay_is_editing()) report_overlay_hide();
             }
             return CallNextHookEx(g_hook, code, wParam, lParam);
         }
@@ -815,12 +791,17 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
 
     if (k->scanCode == 0x05) { /* 4 */
         if (key_is_down_once(k->vkCode)) {
-            if (g_cursorFree) {
-                clear_typed();
-            } else {
-                g_reportMode = 1;
-                g_chatMode = 0;
-                clear_typed();
+            /* В автоматическом режиме панель следует за окном обращений,
+               а не за ручным переключателем. Ручной режим остаётся только
+               как запасной вариант, если OCR недоступен. */
+            if (!report_watcher_available()) {
+                if (g_cursorFree) {
+                    clear_typed();
+                } else {
+                    g_reportMode = 1;
+                    g_chatMode = 0;
+                    clear_typed();
+                }
             }
         }
         return CallNextHookEx(g_hook, code, wParam, lParam);
@@ -1090,6 +1071,24 @@ static void recover_input_hooks(void) {
     if (!g_hook || !g_mouseHook) {
         ui_set_status(L"Не удалось восстановить клавиатурный hook. Перезапустите Binder.");
     }
+}
+
+void input_set_report_window_state(int open) {
+    static int last_open = -1;
+    open = open ? 1 : 0;
+    if (last_open != open) {
+        /* Переход закрыто -> открыто: сбрасываем игровой/чат-контекст
+           один раз. Если пользователь затем открыл чат поверх окна, не
+           выключаем его повторной синхронизацией. */
+        if (open) {
+            g_chatMode = 0;
+            g_cursorFree = 0;
+            clear_typed();
+        }
+        last_open = open;
+    }
+    if (!open && g_reportMode) clear_typed();
+    g_reportMode = open;
 }
 
 void input_tick(void) {

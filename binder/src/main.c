@@ -81,6 +81,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     }
     input_init();
     scanner_init();
+    report_watcher_init();
     /* Показываем панель сразу: первый запуск не должен выглядеть так,
        будто программа не запустилась. В игре панель станет overlay, на
        рабочем столе останется обычным окном настроек. */
@@ -98,6 +99,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         DispatchMessageW(&msg);
     }
 
+    report_watcher_shutdown();
     config_free();
     ReleaseMutex(mutex);
     CloseHandle(mutex);

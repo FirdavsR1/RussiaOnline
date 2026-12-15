@@ -36,6 +36,7 @@ static HWND g_overlay;
 static int g_classReady;
 static int g_visible;
 static int g_editMode;
+static int g_previewMode;
 static int g_hoverIndex = -1;
 static int g_pressedIndex = -1;
 static int g_selectedIndex = -1;
@@ -294,14 +295,6 @@ static ReportButton *button_at(POINT screen_pt) {
         if (PtInRect(&g_buttons[i].rc, screen_pt)) return &g_buttons[i];
     }
     return NULL;
-}
-
-int report_overlay_is_button_point(int x, int y) {
-    POINT pt;
-    if (!g_visible) return 0;
-    pt.x = x;
-    pt.y = y;
-    return button_at(pt) != NULL;
 }
 
 static int button_index(ReportButton *button) {
@@ -772,10 +765,12 @@ void report_overlay_init(void) {
     g_buttonCount = 0;
     g_visible = 0;
     g_editMode = 0;
+    g_previewMode = 0;
 }
 
 void report_overlay_hide(void) {
     g_visible = 0;
+    g_previewMode = 0;
     g_hoverIndex = -1;
     g_pressedIndex = -1;
     g_dragMode = DRAG_NONE;
@@ -794,6 +789,7 @@ void report_overlay_sync(int enabled) {
     if (g_editMode && enabled) enabled = 1;
     if (!enabled) {
         if (g_visible) report_overlay_hide();
+        g_previewMode = 0;
         return;
     }
     game = input_game_window();
@@ -841,10 +837,15 @@ int report_overlay_is_editing(void) {
     return g_editMode;
 }
 
+int report_overlay_is_preview(void) {
+    return g_previewMode;
+}
+
 int report_overlay_edit_mode(int enable) {
     if (!enable) {
         if (!g_editMode) return 1;
         g_editMode = 0;
+        g_previewMode = 0;
         g_dragMode = DRAG_NONE;
         g_selectedIndex = -1;
         report_overlay_hide();
@@ -853,6 +854,7 @@ int report_overlay_edit_mode(int enable) {
     }
     if (!input_game_window()) return 0;
     g_editMode = 1;
+    g_previewMode = 0;
     g_reportMode = 1;
     g_chatMode = 0;
     g_cursorFree = 0;

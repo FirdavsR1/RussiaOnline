@@ -30,6 +30,27 @@ static pfn_WindowsDeleteString pWindowsDeleteString;
 static pfn_WindowsGetStringRawBuffer pWindowsGetStringRawBuffer;
 static int g_winrtTried;
 static int g_winrtAvailable;
+static int g_engineTried;
+static int g_engineAvailable;
+static INIT_ONCE g_ocrLockOnce = INIT_ONCE_STATIC_INIT;
+static CRITICAL_SECTION g_ocrLock;
+
+static BOOL CALLBACK init_ocr_lock(PINIT_ONCE once, PVOID param, PVOID *context) {
+    (void)once;
+    (void)param;
+    (void)context;
+    InitializeCriticalSection(&g_ocrLock);
+    return TRUE;
+}
+
+static void lock_ocr(void) {
+    InitOnceExecuteOnce(&g_ocrLockOnce, init_ocr_lock, NULL, NULL);
+    EnterCriticalSection(&g_ocrLock);
+}
+
+static void unlock_ocr(void) {
+    LeaveCriticalSection(&g_ocrLock);
+}
 
 /* ---- minimal ABI declarations (Windows SDK winmd vtable order) ---- */
 typedef struct ISoftwareBitmap ISoftwareBitmap;
@@ -251,10 +272,48 @@ static int create_ocr_engine(IOcrEngineStatics *statics, IOcrEngine **engine) {
 }
 
 int winrt_ocr_is_available(void) {
-    return load_winrt();
+    int available;
+    lock_ocr();
+    available = load_winrt();
+    unlock_ocr();
+    return available;
 }
 
-int winrt_ocr_recognize_bgra(const unsigned char *bgra, int width, int height, wchar_t *out, int out_cap) {
+static int ocr_engine_available_locked(void) {
+    HRESULT init_hr;
+    HSTRING cls = NULL;
+    IOcrEngineStatics *statics = NULL;
+    IOcrEngine *engine = NULL;
+    int initialized = 0;
+    int ok = 0;
+    if (g_engineTried) return g_engineAvailable;
+    g_engineTried = 1;
+    if (!load_winrt()) return 0;
+    init_hr = pRoInitialize(RO_INIT_MULTITHREADED);
+    if (SUCCEEDED(init_hr)) initialized = 1;
+    else if (init_hr != (HRESULT)0x80010106L) return 0;
+    cls = make_hstring(L"Windows.Media.Ocr.OcrEngine");
+    if (cls) {
+        HRESULT hr = pRoGetActivationFactory(cls, &IID_IOcrEngineStatics_local, (void **)&statics);
+        pWindowsDeleteString(cls);
+        if (SUCCEEDED(hr) && statics && create_ocr_engine(statics, &engine)) ok = 1;
+    }
+    if (engine) engine->lpVtbl->Release(engine);
+    if (statics) statics->lpVtbl->Release(statics);
+    if (initialized) pRoUninitialize();
+    g_engineAvailable = ok;
+    return ok;
+}
+
+int winrt_ocr_engine_available(void) {
+    int available;
+    lock_ocr();
+    available = ocr_engine_available_locked();
+    unlock_ocr();
+    return available;
+}
+
+static int recognize_bgra_locked(const unsigned char *bgra, int width, int height, wchar_t *out, int out_cap) {
     HRESULT hr;
     HRESULT init_hr;
     int initialized = 0;
@@ -337,5 +396,17 @@ cleanup:
     if (engine) engine->lpVtbl->Release(engine);
     if (statics) statics->lpVtbl->Release(statics);
     if (initialized) pRoUninitialize();
+    if (ok) {
+        g_engineTried = 1;
+        g_engineAvailable = 1;
+    }
     return ok;
+}
+
+int winrt_ocr_recognize_bgra(const unsigned char *bgra, int width, int height, wchar_t *out, int out_cap) {
+    int result;
+    lock_ocr();
+    result = recognize_bgra_locked(bgra, width, height, out, out_cap);
+    unlock_ocr();
+    return result;
 }

@@ -2471,11 +2471,28 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     g_togglePollDown = 0;
                 }
                 sync_game_presentation();
+                if (report_watcher_available()) {
+                    /* Панель следует за фактическим состоянием окна
+                       обращений, определённым по его тексту. Клики и
+                       клавиши здесь не используются. */
+                    input_set_report_window_state(report_watcher_is_open());
+                }
                 if (report_overlay_is_editing()) {
                     /* Редактор раскладки не должен оставаться поверх окна
                        настроек, но и не выходит из режима редактирования. */
                     report_overlay_sync(!IsWindowVisible(hwnd) && input_is_game_active());
+                } else if (report_overlay_is_preview()) {
+                    /* Ручное превью из настроек: показываем раскладку до
+                       возврата в окно настроек. На игровое состояние оно не
+                       влияет. */
+                    report_overlay_sync(input_is_game_active() && !IsWindowVisible(hwnd));
+                } else if (report_watcher_available()) {
+                    /* Главное правило: окно обращений открыто — кнопки
+                       видны; закрыто — скрыты. Никаких кликов/клавиш. */
+                    report_overlay_sync(input_is_game_active()
+                        && report_watcher_is_open() && !IsWindowVisible(hwnd));
                 } else {
+                    /* Ручной запасной режим только при недоступном OCR. */
                     report_overlay_sync(input_is_game_active() && g_reportMode && !g_chatMode
                         && !g_cursorFree && !IsWindowVisible(hwnd));
                 }
