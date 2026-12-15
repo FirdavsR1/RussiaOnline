@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Памятка: работа с тикетом «Жалоба на игрока»</title>
+<style>
+  :root{
+    --bg:#0b0e14;
+    --panel:#121826;
+    --panel2:#0f1420;
+    --line:#28324a;
+    --text:#e8eefb;
+    --muted:#8d9ab3;
+    --red:#ff5d6c;
+    --redbg:rgba(255,93,108,.09);
+    --green:#3ddc84;
+    --greenbg:rgba(61,220,132,.09);
+    --blue:#4da3ff;
+    --bluebg:rgba(77,163,255,.09);
+    --amber:#ffb020;
+    --amberbg:rgba(255,176,32,.09);
+    --purple:#b48cff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1200px 500px at 50% -10%, rgba(77,163,255,.10), transparent 60%),
+      radial-gradient(900px 500px at 90% 110%, rgba(180,140,255,.07), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Segoe UI",Inter,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    padding:36px 18px 60px;
+    line-height:1.45;
+  }
+  .sheet{max-width:1180px;margin:0 auto}
+
+  /* ===== HEADER ===== */
+  header{
+    text-align:center;
+    margin-bottom:14px;
+  }
+  .kicker{
+    display:inline-block;
+    font-size:12px;
+    letter-spacing:.22em;
+    text-transform:uppercase;
+    color:var(--blue);
+    border:1px solid rgba(77,163,255,.4);
+    background:var(--bluebg);
+    padding:5px 14px;
+    border-radius:99px;
+    margin-bottom:12px;
+  }
+  h1{
+    font-size:30px;
+    font-weight:800;
+    letter-spacing:.5px;
+    background:linear-gradient(90deg,#fff 10%,#8ec5ff 55%,#b48cff 95%);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .sub{color:var(--muted);font-size:14px;margin-top:6px}
+  .sub b{color:var(--text)}
+
+  /* ===== FLOW SPINE ===== */
+  .flow{display:flex;flex-direction:column;align-items:center}
+  .arrow{
+    width:2px;height:34px;background:linear-gradient(var(--line),#3b4a6b);
+    position:relative;flex:none;
+  }
+  .arrow::after{
+    content:"";position:absolute;bottom:-1px;left:50%;transform:translateX(-50%);
+    border:6px solid transparent;border-top:8px solid #3b4a6b;
+  }
+  .arrow.g::after{border-top-color:var(--green)}
+  .arrow.r::after{border-top-color:var(--red)}
+
+  .card{
+    width:100%;max-width:860px;
+    background:linear-gradient(180deg,var(--panel),var(--panel2));
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:18px 22px;
+    position:relative;
+    box-shadow:0 8px 30px rgba(0,0,0,.35);
+  }
+  .card .num{
+    position:absolute;top:-14px;left:18px;
+    background:linear-gradient(135deg,#2f6fdc,#5aa2ff);
+    color:#fff;font-weight:800;font-size:13px;
+    padding:4px 12px;border-radius:99px;
+    box-shadow:0 4px 14px rgba(47,111,220,.45);
+  }
+  .card h3{font-size:16px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .card p{font-size:13.5px;color:#c4cde0}
+  .card p + p{margin-top:6px}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .chip{
+    font-size:12.5px;padding:6px 11px;border-radius:8px;
+    background:rgba(255,255,255,.04);border:1px solid var(--line);color:#cfd8ea;
+  }
+  .chip.time{background:var(--amberbg);border-color:rgba(255,176,32,.45);color:#ffd489;font-weight:600}
+  .chip.blue{background:var(--bluebg);border-color:rgba(77,163,255,.4);color:#9cc9ff}
+  .chip.red{background:var(--redbg);border-color:rgba(255,93,108,.4);color:#ff9ba5}
+  .chip.green{background:var(--greenbg);border-color:rgba(61,220,132,.4);color:#8ff0bd}
+  .chip b{font-weight:700}
+
+  .warn{
+    margin-top:12px;font-size:12.5px;color:#ffd489;
+    background:var(--amberbg);border:1px dashed rgba(255,176,32,.5);
+    padding:8px 12px;border-radius:8px;
+  }
+  .note{
+    margin-top:12px;font-size:12.5px;color:#9cc9ff;
+    background:var(--bluebg);border:1px dashed rgba(77,163,255,.45);
+    padding:8px 12px;border-radius:8px;
+  }
+
+  /* ===== CHECKLIST ===== */
+  .check{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));
+    gap:8px;margin-top:12px;
+  }
+  .check .item{
+    font-size:12.5px;color:#d5ddef;
+    background:rgba(61,220,132,.06);
+    border:1px solid rgba(61,220,132,.28);
+    border-left:3px solid var(--green);
+    border-radius:8px;padding:8px 10px;
+    display:flex;gap:8px;align-items:flex-start;
+  }
+  .check .item i{font-style:normal;color:var(--green);font-weight:700;flex:none}
+  .check .item b{color:#fff}
+  .check .item small{display:block;color:var(--muted);font-size:11.5px}
+
+  /* ===== DECISION ===== */
+  .decision{
+    max-width:760px;width:100%;
+    background:linear-gradient(135deg,rgba(77,163,255,.16),rgba(180,140,255,.14));
+    border:1.5px solid rgba(140,180,255,.55);
+    border-radius:14px;
+    padding:16px 22px;text-align:center;
+    box-shadow:0 0 0 4px rgba(77,163,255,.08),0 10px 30px rgba(0,0,0,.35);
+  }
+  .decision .q{font-size:16px;font-weight:800}
+  .decision .qsub{font-size:12.5px;color:#a9b7d3;margin-top:4px}
+
+  /* ===== SPLIT CONNECTOR ===== */
+  .connector{width:100%;max-width:1000px;height:44px;position:relative;margin-top:6px}
+  .connector span{position:absolute;background:#3b4a6b}
+  .c-stem{left:50%;top:0;width:2px;height:22px;transform:translateX(-1px)}
+  .c-hline{left:25%;top:22px;width:50%;height:2px}
+  .c-left{left:25%;top:22px;width:2px;height:22px;transform:translateX(-1px);background:var(--red)!important}
+  .c-right{left:75%;top:22px;width:2px;height:22px;transform:translateX(-1px);background:var(--green)!important}
+  .c-hline{background:linear-gradient(90deg,var(--red),#3b4a6b 35%,#3b4a6b 65%,var(--green))!important}
+
+  /* ===== BRANCHES ===== */
+  .split{display:flex;gap:30px;width:100%;max-width:1000px;align-items:flex-start}
+  .branch{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center}
+  .blabel{
+    font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;
+    padding:7px 16px;border-radius:99px;margin-bottom:14px;text-align:center;
+  }
+  .blabel.no{background:var(--redbg);color:var(--red);border:1.5px solid rgba(255,93,108,.6);box-shadow:0 0 18px rgba(255,93,108,.18)}
+  .blabel.yes{background:var(--greenbg);color:var(--green);border:1.5px solid rgba(61,220,132,.6);box-shadow:0 0 18px rgba(61,220,132,.18)}
+
+  .branch .card{max-width:100%}
+  .branch .card h3 .ico{font-size:18px}
+
+  .b-red .card{border-color:rgba(255,93,108,.45)}
+  .b-red .card .num{background:linear-gradient(135deg,#d2374a,#ff6b7a);box-shadow:0 4px 14px rgba(210,55,74,.45)}
+  .b-green .card .num{background:linear-gradient(135deg,#1d9e5b,#3ddc84);box-shadow:0 4px 14px rgba(29,158,91,.45)}
+
+  /* verdict / template blocks */
+  .tmpl{
+    margin-top:10px;background:#0a0e17;border:1px solid var(--line);
+    border-radius:10px;padding:12px 14px;font-size:12.5px;color:#cdd7ec;
+  }
+  .tmpl .lbl{
+    display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--muted);margin-bottom:6px;
+  }
+  .tmpl code{
+    display:block;font-family:"Cascadia Code",Consolas,monospace;font-size:12.5px;
+    color:#8ff0bd;background:rgba(61,220,132,.07);border-left:3px solid var(--green);
+    padding:8px 10px;border-radius:6px;margin-top:6px;white-space:normal;
+  }
+  .tmpl code.red{color:#ff9ba5;background:var(--redbg);border-left-color:var(--red)}
+  .tmpl ul{margin:6px 0 0 18px}
+  .tmpl li{margin:3px 0}
+
+  /* ===== LIMITS BOX ===== */
+  .limits{
+    width:100%;background:linear-gradient(180deg,rgba(255,176,32,.10),rgba(255,176,32,.04));
+    border:1.5px solid rgba(255,176,32,.5);border-radius:14px;padding:16px 20px;
+    box-shadow:0 8px 30px rgba(0,0,0,.3);
+  }
+  .limits h3{font-size:14.5px;color:#ffd489;font-weight:800;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+  .limits .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+  .lim{
+    font-size:12.5px;background:rgba(0,0,0,.28);border:1px solid rgba(255,176,32,.28);
+    border-radius:8px;padding:9px 11px;color:#ffe2ae;
+  }
+  .lim b{color:#fff}
+  .lim .up{color:var(--red);font-weight:700}
+  .lim .eq{color:var(--amber);font-weight:700}
+
+  /* ===== END BADGES ===== */
+  .end{
+    margin-top:4px;font-size:13px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+    padding:9px 22px;border-radius:99px;
+  }
+  .end.no{background:rgba(255,93,108,.15);color:var(--red);border:1.5px solid rgba(255,93,108,.55)}
+  .end.yes{background:rgba(61,220,132,.15);color:var(--green);border:1.5px solid rgba(61,220,132,.55)}
+
+  /* ===== TABLE MOCK ===== */
+  .tbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px;overflow:hidden;border-radius:8px}
+  .tbl th{
+    background:rgba(61,220,132,.14);color:#8ff0bd;text-align:left;padding:8px 10px;
+    border:1px solid rgba(61,220,132,.3);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+  }
+  .tbl td{padding:8px 10px;border:1px solid var(--line);color:#cdd7ec;background:rgba(0,0,0,.25)}
+  .tbl td b{color:#fff}
+
+  /* ===== FOOTER ===== */
+  footer{margin-top:34px}
+  .golden{
+    display:flex;flex-wrap:wrap;gap:10px;justify-content:center;
+    background:rgba(255,255,255,.03);border:1px dashed var(--line);
+    border-radius:14px;padding:16px 18px;
+  }
+  .golden .g{
+    font-size:12.5px;padding:8px 14px;border-radius:99px;
+    background:var(--panel);border:1px solid var(--line);color:#cfd8ea;
+  }
+  .golden .g b{color:var(--blue)}
+  .golden .g.r b{color:var(--red)}
+  .golden .g.a b{color:var(--amber)}
+  .golden .g.p b{color:var(--purple)}
+  .foot-note{text-align:center;color:var(--muted);font-size:11.5px;margin-top:14px}
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-width:900px){
+    .split{flex-direction:column;align-items:stretch}
+    .connector{display:none}
+    .branch{align-items:stretch}
+    .blabel{align-self:center}
+    h1{font-size:23px}
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header>
+    <div class="kicker">Памятка администратора</div>
+    <h1>Тикет «Жалоба на игрока»: от принятия до записи в таблицу</h1>
+    <div class="sub">Личный кабинет (Majestic ID) · Правила подачи — <b>14 пунктов</b> · Тикет ≠ репорт</div>
+  </header>
+
+  <div class="flow">
+
+    <!-- STEP 1 -->
+    <div class="card">
+      <span class="num">1 · ВЗЯТИЕ В РАБОТУ</span>
+      <h3>Раздел «Тикеты» → берём самый старый <span style="color:var(--muted);font-weight:400">(сверху вниз, как репорты)</span></h3>
+      <p>Жмём <b>«Взять в работу»</b> — тикет закрепляется за нами и начинается отсчёт времени рассмотрения.</p>
+      <div class="chips">
+        <span class="chip time">⏱ Лёгкий тикет (DM, DB, NonRP, уход от RP…) — максимум 3 часа</span>
+        <span class="chip time">⏱ Сложный (7.4 ПГО, большие жалобы на госников) — максимум 24 часа</span>
+        <span class="chip red">✖ Скип = штрафной балл</span>
+      </div>
+      <div class="warn">⚠ Фри-тикет висит дольше 3 часов → его может забрать и рассмотреть любой администратор.</div>
+    </div>
+    <div class="arrow"></div>
+
+    <!-- STEP 2 -->
+    <div class="card">
+      <span class="num">2 · ПРОВЕРКА ТЕКСТА</span>
+      <h3>Название темы · описание · название видео</h3>
+      <p>Ищем <b>оскорбительный, неуважительный, нецензурный, шокирующий, эротический или угрожающий контент</b> — п.9 правил подачи. Если есть → ветка отказа.</p>
+      <div class="note">ℹ Отсутствие статического ID в тикете — <b>не</b> причина для отказа: достаточно, чтобы в названии было указано, что нарушил игрок, а в описании — ссылка на видео (+ таймкоды при необходимости).</div>
+    </div>
+    <div class="arrow"></div>
+
+    <!-- DECISION -->
+    <div class="decision">
+      <div class="q">❓ Соблюдены ли 14 правил подачи тикета?</div>
+      <div class="qsub">Проверяем по чек-листу ниже: форма, дубликаты, третье лицо, видео, сроки, хостинг</div>
+    </div>
+
+    <!-- CHECKLIST inside decision flow -->
+    <div class="card" style="max-width:1000px;margin-top:18px">
+      <span class="num" style="background:linear-gradient(135deg,#7b5bd6,#b48cff);box-shadow:0 4px 14px rgba(123,91,214,.45)">ЧЕК-ЛИСТ ПРАВИЛ ПОДАЧИ</span>
+      <h3>14 пунктов — проверяем каждый тикет</h3>
+      <div class="check">
+        <div class="item"><i>✔</i><span><b>п.1 Форма подачи</b><small>жалоба оформлена по форме</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.2 Без дублей</b><small>нет повторной жалобы на ту же ситуацию</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.3 Не от третьего лица</b><small>подача от лица пострадавшего</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.4 Видео без обработки</b><small>слышны звуки игры и голоса всех игроков, в т.ч. автора</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.5 Таймкоды</b><small>если суммарное время видео &gt; 2 минут</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.6 Начало и конец</b><small>запечатлена вся ситуация с нарушением</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.7 Качество ≥ 720p</b><small>видны игровой HUD и статический ID нарушителя</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.8 Хостинг из списка</b><small>YouTube, Twitch, Trovo, Rutube, Imgur, Yapx, Prnt, VK Video, ImgBB, Dzen, Google Drive, Яндекс Диск, fotora</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.9 Нет запрещённого контента</b><small>в жалобе, названии видео и описании</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.10 Видео не удалять</b><small>в течение 48 часов после проверки · наказание: блокировка оформления</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.11 Видео обязательно</b><small>для DM, DB, PG, NonRP, ограблений, ухода от RP</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.12 Срок ≤ 48 часов</b><small>с момента нарушения</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.13 Одна ситуация</b><small>сумма всех видео ≤ 90 минут</small></span></div>
+        <div class="item"><i>✔</i><span><b>п.14 Без паразитизма</b><small>«душка» лидеров, жалобы без смысловой нагрузки · блокировка</small></span></div>
+      </div>
+    </div>
+
+    <div class="arrow"></div>
+
+    <!-- SPLIT -->
+    <div class="connector">
+      <span class="c-stem"></span>
+      <span class="c-hline"></span>
+      <span class="c-left"></span>
+      <span class="c-right"></span>
+    </div>
+
+    <div class="split">
+
+      <!-- ===== RED BRANCH ===== -->
+      <div class="branch b-red">
+        <div class="blabel no">❌ Есть нарушение → ОТКАЗ</div>
+
+        <div class="card">
+          <span class="num">3А · СООБЩЕНИЕ ИГРОКУ</span>
+          <h3><span class="ico">✉️</span> Пишем отказ с выпиской правил</h3>
+          <div class="tmpl">
+            <span class="lbl">Шаблон сообщения</span>
+            Жалоба <b>отклонена</b> в связи с нарушением правил подачи тикета:
+            <ul>
+              <li><b>п.X</b> — выписка из нарушенного пункта правил подачи;</li>
+              <li>короткое пояснение, что именно в жалобе нарушено.</li>
+            </ul>
+            <span style="color:var(--muted);font-size:11.5px">…перечисляем только реально нарушенные пункты</span>
+          </div>
+        </div>
+        <div class="arrow r"></div>
+
+        <div class="card">
+          <span class="num">4А · ЗАКРЫТИЕ</span>
+          <h3><span class="ico">🔒</span> «Действия» (правый верхний угол) → «Закрыть с отказом»</h3>
+          <div class="tmpl">
+            <span class="lbl">Причина для копирования</span>
+            <code>Нарушение правил подачи тикета</code>
+          </div>
+        </div>
+
+        <div class="arrow r"></div>
+        <div class="end no">✖ Тикет закрыт · без наказания</div>
+      </div>
+
+      <!-- ===== GREEN BRANCH ===== -->
+      <div class="branch b-green">
+        <div class="blabel yes">✅ Правила соблюдены → РАЗБОР</div>
+
+        <div class="card">
+          <span class="num">3Б · СТАТУС</span>
+          <h3><span class="ico">✅</span> Говорим админу: «Тикет норм»</h3>
+          <p>Админ смотрит фиксацию и перечисляет: <b>какой игрок — какое нарушение — пункт правил</b>.</p>
+        </div>
+        <div class="arrow g"></div>
+
+        <div class="card">
+          <span class="num">4Б · СВЕРКА</span>
+          <h3><span class="ico">⚖️</span> Сверяем с правилами проекта</h3>
+          <p>Всегда берём <b>минимальную меру наказания</b> из диапазона пункта. Если нарушений несколько — <b>суммируем</b>.</p>
+          <div class="chips">
+            <span class="chip blue">Учесть 1.5 ОПП: срыв RP → ×1.5 (кроме ухода от RP)</span>
+            <span class="chip blue">Пример: DM 120 мин × 1.5 = 180 мин</span>
+          </div>
+        </div>
+        <div class="arrow g"></div>
+
+        <!-- LIMITS -->
+        <div class="limits">
+          <h3>⚖️ Регламент: лимиты и комбинации наказаний</h3>
+          <div class="grid">
+            <div class="lim"><b>Demorgan по тикету ≤ 140 мин</b><br>максимум без эскалации</div>
+            <div class="lim"><span class="eq">140–160 мин (сумма)</span> → <b>Warn</b></div>
+            <div class="lim"><span class="up">&gt; 160 мин (сумма)</span> → <b>Ban</b></div>
+            <div class="lim"><b>GunBan + Demorgan</b> → Warn/Ban по времени наказания</div>
+            <div class="lim"><b>GunBan + Mute</b> → выдаём <b>отдельно</b></div>
+            <div class="lim"><b>HardBan + Demorgan</b> → <b>+1 день</b> к бану за деморган</div>
+            <div class="lim"><b>Ban + Mute</b> → бан по основным правилам, <b>мут не учитывается</b> в мере</div>
+            <div class="lim"><b>×1.5 ОПП — исключение</b> к лимиту 140: условно 120 дмг → 180</div>
+          </div>
+        </div>
+        <div class="arrow g"></div>
+
+        <div class="card">
+          <span class="num">5Б · ВЕРДИКТ</span>
+          <h3><span class="ico">📝</span> Пишем итоговое сообщение в тикет</h3>
+          <div class="tmpl">
+            <span class="lbl">Шаблон сообщения</span>
+            <b>Рассмотрено обращение [№].</b>
+            <ul>
+              <li>по каждому игроку: ник — <b>пункт правил</b> — назначенное наказание;</li>
+              <li>если у игрока несколько нарушений — <b>сумма</b> по регламенту.</li>
+            </ul>
+            <span style="color:var(--muted);font-size:11.5px">…данные берём из фиксации тикета</span>
+          </div>
+        </div>
+        <div class="arrow g"></div>
+
+        <div class="card">
+          <span class="num">6Б · ЗАКРЫТИЕ</span>
+          <h3><span class="ico">🔒</span> «Действия» → «Закрыть тикет»</h3>
+          <div class="tmpl">
+            <span class="lbl">Причина для копирования</span>
+            <code>Рассмотрено.</code>
+          </div>
+        </div>
+        <div class="arrow g"></div>
+
+        <div class="card">
+          <span class="num">7Б · ТАБЛИЦА</span>
+          <h3><span class="ico">📊</span> Отписываем наказания в таблицу</h3>
+          <p>Вносим наказания, выданные по тикету, — <b>по каждому игроку</b>, так же как в итоговом вердикте.</p>
+        </div>
+
+        <div class="arrow g"></div>
+        <div class="end yes">✔ Тикет закрыт · наказания выданы</div>
+      </div>
+
+    </div><!-- /split -->
+  </div><!-- /flow -->
+
+  <footer>
+    <div class="golden">
+      <span class="g r"><b>Скип</b> = штрафной балл</span>
+      <span class="g"><b>Тикеты</b> — сверху вниз, как репорты</span>
+      <span class="g a"><b>3 часа</b> — лёгкие · <b>24 часа</b> — сложные</span>
+      <span class="g p"><b>Минимальная</b> мера наказания</span>
+      <span class="g"><b>48 часов</b> — срок подачи тикета</span>
+      <span class="g r"><b>Тикет ≠ репорт</b> (репорт — F2 в игре, п.7 правил)</span>
+    </div>
+    <div class="foot-note">Памятка построена на правилах подачи тикетов (14 п.), основных правилах проекта и регламенте наказаний · Россия Онлайн</div>
+  </footer>
+
+</div>
+</body>
+</html>
