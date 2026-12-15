@@ -13,6 +13,17 @@ static HANDLE g_watcherThread;
 static volatile LONG g_watcherStop;
 static volatile LONG g_watcherAvailable;
 static volatile LONG g_reportsOpen;
+static volatile LONG g_watcherState;
+
+enum {
+    WATCH_STATE_OFF = 0,
+    WATCH_STATE_NO_GAME,
+    WATCH_STATE_SCANNER,
+    WATCH_STATE_NO_OCR,
+    WATCH_STATE_CLOSED,
+    WATCH_STATE_OPEN,
+    WATCH_STATE_OCR_ERROR
+};
 
 static wchar_t fold_char(wchar_t c) {
     if (c >= L'A' && c <= L'Z') c = (wchar_t)(c + 32);
@@ -69,6 +80,22 @@ static int has_digit(const wchar_t *text) {
     return 0;
 }
 
+static int has_report_word(const wchar_t *text) {
+    if (contains_text(text, L"обращени") || contains_text(text, L"обрашени")
+        || contains_text(text, L"обращен")) return 1;
+    /* На английской Windows без русского OCR Windows.Media.Ocr часто
+       читает кириллицу латиницей. Эти устойчивые начертания встречаются
+       в «ОБРАЩЕНИЕ», «ОБРАЩЕНИЯ», «ОБРАЩЕНИЙ». */
+    if (contains_text(text, L"o6pa") || contains_text(text, L"06pa")
+        || contains_text(text, L"o5pa") || contains_text(text, L"05pa")
+        || contains_text(text, L"o6paweh") || contains_text(text, L"o6pawe")
+        || contains_text(text, L"o6pae") || contains_text(text, L"o6pau")
+        || contains_text(text, L"06paweh") || contains_text(text, L"06pawe")
+        || contains_text(text, L"06pae") || contains_text(text, L"o5palie")
+        || contains_text(text, L"05palie")) return 1;
+    return 0;
+}
+
 static int report_marker_line(const wchar_t *raw_line) {
     wchar_t text[1024];
     normalize_text(raw_line, text, 1024);
@@ -77,19 +104,21 @@ static int report_marker_line(const wchar_t *raw_line) {
        «ОБРАЩЕНИЕ <номер>», приглашение выбора или служебная строка.
        Цифра должна быть в той же строке, чтобы число из HUD рядом с
        панелью не давало ложного срабатывания. */
-    if ((contains_text(text, L"обращени") || contains_text(text, L"обрашени")) && has_digit(text)) {
-        return 1;
-    }
-    if (contains_text(text, L"выбер") && contains_text(text, L"обр")) return 1;
-    if (contains_text(text, L"закры") && contains_text(text, L"обр")) return 1;
-    if (contains_text(text, L"список") && (contains_text(text, L"обр")
-        || contains_text(text, L"репорт"))) return 1;
-    if (contains_text(text, L"нет") && contains_text(text, L"обращени")) return 1;
+    if (has_report_word(text) && has_digit(text)) return 1;
+    if ((contains_text(text, L"выбер") || contains_text(text, L"bbi")
+        || contains_text(text, L"bbig") || contains_text(text, L"bbigep"))
+        && has_report_word(text)) return 1;
+    if ((contains_text(text, L"закры") || contains_text(text, L"3akpb")
+        || contains_text(text, L"zakry")) && has_report_word(text)) return 1;
+    if ((contains_text(text, L"список") || contains_text(text, L"spisok")
+        || contains_text(text, L"cnin") || contains_text(text, L"cnuc")
+        || contains_text(text, L"chin")) && (has_report_word(text)
+        || contains_text(text, L"репорт") || contains_text(text, L"penop"))) return 1;
+    if (contains_text(text, L"нет") && has_report_word(text)) return 1;
     /* Короткий заголовок «ОБРАЩЕНИЯ»/«ОБРАЩЕНИЙ» тоже является
        признаком открытого раздела. Ограничение по длине не даёт
        сработать на обычном предложении внутри переписки. */
-    if (wcslen(text) <= 28 && (contains_text(text, L"обращения")
-        || contains_text(text, L"обращений"))) return 1;
+    if (wcslen(text) <= 28 && has_report_word(text)) return 1;
     return 0;
 }
 
@@ -206,21 +235,27 @@ static DWORD WINAPI watcher_proc(LPVOID param) {
     int ocr_failures = 0;
     (void)param;
     while (!InterlockedCompareExchange(&g_watcherStop, 0, 0)) {
-        int engine_available = winrt_ocr_is_available() && winrt_ocr_engine_available();
-        int available = engine_available && ocr_failures < 3;
+        int engine_available;
         int detected;
-        InterlockedExchange(&g_watcherAvailable, available ? 1 : 0);
-        if (!engine_available) {
+        if (g_config.report.mode != REPORT_MODE_AUTO) {
             misses = 0;
             ocr_failures = 0;
-            Sleep(1500);
+            InterlockedExchange(&g_watcherAvailable, 0);
+            InterlockedExchange(&g_reportsOpen, 0);
+            InterlockedExchange(&g_watcherState, WATCH_STATE_OFF);
+            Sleep(500);
             continue;
         }
+        /* В AUTO никакой ручной подмены нет: даже при недоступном OCR
+           режим остаётся автоматическим и просто сообщает об этом. */
+        InterlockedExchange(&g_watcherAvailable, 1);
         {
             HWND game = input_game_window();
             if (!input_is_game_active() || !game || IsIconic(game)) {
                 misses = 0;
+                ocr_failures = 0;
                 InterlockedExchange(&g_reportsOpen, 0);
+                InterlockedExchange(&g_watcherState, WATCH_STATE_NO_GAME);
                 Sleep(600);
                 continue;
             }
@@ -228,27 +263,39 @@ static DWORD WINAPI watcher_proc(LPVOID param) {
         /* Сканер и детектор используют Windows OCR; не запускаем два
            распознавания одновременно. */
         if (scanner_is_active()) {
+            InterlockedExchange(&g_watcherState, WATCH_STATE_SCANNER);
             Sleep(350);
+            continue;
+        }
+        engine_available = winrt_ocr_is_available() && winrt_ocr_engine_available();
+        if (!engine_available) {
+            ocr_failures = 0;
+            misses = 0;
+            InterlockedExchange(&g_reportsOpen, 0);
+            InterlockedExchange(&g_watcherState, WATCH_STATE_NO_OCR);
+            Sleep(1000);
             continue;
         }
         detected = detect_reports_once();
         if (detected >= 0) {
             ocr_failures = 0;
-            InterlockedExchange(&g_watcherAvailable, 1);
             if (detected > 0) {
                 misses = 0;
                 InterlockedExchange(&g_reportsOpen, 1);
+                InterlockedExchange(&g_watcherState, WATCH_STATE_OPEN);
             } else {
                 misses++;
+                InterlockedExchange(&g_watcherState, WATCH_STATE_CLOSED);
                 if (misses >= REPORT_CLOSE_MISSES) InterlockedExchange(&g_reportsOpen, 0);
             }
         } else {
-            /* Временный сбой захвата/OCR не должен мигать панелью. Если
-               распознавание не работает постоянно, возвращаем ручной
-               режим 4, а не оставляем кнопки навсегда скрытыми. */
+            /* Временный сбой захвата/OCR не должен мигать панелью. */
             misses = 0;
             if (ocr_failures < 3) ocr_failures++;
-            if (ocr_failures >= 3) InterlockedExchange(&g_watcherAvailable, 0);
+            if (ocr_failures >= 3) {
+                InterlockedExchange(&g_reportsOpen, 0);
+                InterlockedExchange(&g_watcherState, WATCH_STATE_OCR_ERROR);
+            }
         }
         Sleep(REPORT_POLL_MS);
     }
@@ -263,10 +310,33 @@ int report_watcher_is_open(void) {
     return InterlockedCompareExchange(&g_reportsOpen, 0, 0) != 0;
 }
 
+const wchar_t *report_watcher_status(void) {
+    if (g_config.report.mode != REPORT_MODE_AUTO) {
+        return L"MECH: 4 — открыть/закрыть, Esc / клик по игре — закрыть.";
+    }
+    switch (InterlockedCompareExchange(&g_watcherState, 0, 0)) {
+        case WATCH_STATE_NO_GAME:
+            return L"AUTO: ожидание активного окна GTA.";
+        case WATCH_STATE_SCANNER:
+            return L"AUTO: жду завершения сканирования Static ID.";
+        case WATCH_STATE_NO_OCR:
+            return L"AUTO: Windows OCR недоступен. Выберите MECH.";
+        case WATCH_STATE_OPEN:
+            return L"AUTO: окно обращений найдено.";
+        case WATCH_STATE_OCR_ERROR:
+            return L"AUTO: OCR не читает область. Можно выбрать MECH.";
+        case WATCH_STATE_CLOSED:
+            return L"AUTO: окно обращений не найдено.";
+        default:
+            return L"AUTO: определение состояния панели.";
+    }
+}
+
 void report_watcher_init(void) {
     if (g_watcherThread) return;
     InterlockedExchange(&g_watcherStop, 0);
     InterlockedExchange(&g_reportsOpen, 0);
+    InterlockedExchange(&g_watcherState, WATCH_STATE_OFF);
     InterlockedExchange(&g_watcherAvailable, winrt_ocr_is_available() ? 1 : 0);
     g_watcherThread = CreateThread(NULL, 0, watcher_proc, NULL, 0, NULL);
     if (!g_watcherThread) InterlockedExchange(&g_watcherAvailable, 0);

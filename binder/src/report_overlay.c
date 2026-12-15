@@ -297,6 +297,14 @@ static ReportButton *button_at(POINT screen_pt) {
     return NULL;
 }
 
+int report_overlay_is_button_point(int x, int y) {
+    POINT pt;
+    if (!g_visible) return 0;
+    pt.x = x;
+    pt.y = y;
+    return button_at(pt) != NULL;
+}
+
 static int button_index(ReportButton *button) {
     if (!button) return -1;
     return (int)(button - g_buttons);

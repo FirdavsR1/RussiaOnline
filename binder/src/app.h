@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.2.3"
+#define APP_VERSION "4.2.4"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -132,6 +132,7 @@
 #define IDC_DEL_ANSWER 199
 #define IDC_REPORT_AUTOSEND 200
 #define IDC_SCAN_SHAPE 201
+#define IDC_REPORT_MODE 202
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -161,6 +162,11 @@ typedef enum {
     SCAN_SHAPE_RECTANGLE = 0,
     SCAN_SHAPE_ELLIPSE = 1
 } ScanShape;
+
+typedef enum {
+    REPORT_MODE_AUTO = 0,
+    REPORT_MODE_MECH = 1
+} ReportMode;
 
 typedef enum {
     ACTION_TEXT = 0,
@@ -214,6 +220,7 @@ typedef struct {
     int scale;
     int show_hints;
     int auto_send;
+    int mode;
 } ReportConfig;
 
 typedef struct {
@@ -288,6 +295,7 @@ void report_watcher_init(void);
 void report_watcher_shutdown(void);
 int report_watcher_available(void);
 int report_watcher_is_open(void);
+const wchar_t *report_watcher_status(void);
 
 void scanner_init(void);
 void scanner_shutdown(void);
@@ -309,6 +317,7 @@ void report_overlay_init(void);
 void report_overlay_shutdown(void);
 void report_overlay_sync(int enabled);
 void report_overlay_hide(void);
+int report_overlay_is_button_point(int x, int y);
 void report_overlay_show_preview(void);
 int report_overlay_edit_mode(int enable);
 void report_overlay_reset_layout(void);

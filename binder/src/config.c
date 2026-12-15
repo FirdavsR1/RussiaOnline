@@ -209,6 +209,7 @@ void config_defaults(void) {
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
     g_config.report.auto_send = 0;
+    g_config.report.mode = REPORT_MODE_MECH;
     g_config.config_version = 10;
     add_category_raw("Быстрые ответы");
     add_category_raw("Чат");
@@ -417,13 +418,18 @@ int config_load(void) {
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
     g_config.report.auto_send = 0;
+    g_config.report.mode = REPORT_MODE_MECH;
     {
         cJSON *report = cJSON_GetObjectItemCaseSensitive(root, "reportOverlay");
         if (cJSON_IsObject(report)) {
+            char *mode;
             g_config.report.opacity = json_int(report, "opacity", 232);
             g_config.report.scale = json_int(report, "scale", 100);
             g_config.report.show_hints = json_int(report, "showHints", 1);
             g_config.report.auto_send = json_int(report, "autoSend", 0);
+            mode = json_string(report, "mode", "mech");
+            g_config.report.mode = strcmp(mode, "auto") == 0 ? REPORT_MODE_AUTO : REPORT_MODE_MECH;
+            free(mode);
         }
     }
     if (g_config.report.opacity < 140) g_config.report.opacity = 140;
@@ -673,6 +679,8 @@ int config_save(void) {
         cJSON_AddNumberToObject(report, "scale", g_config.report.scale);
         cJSON_AddBoolToObject(report, "showHints", g_config.report.show_hints);
         cJSON_AddBoolToObject(report, "autoSend", g_config.report.auto_send);
+        cJSON_AddStringToObject(report, "mode",
+            g_config.report.mode == REPORT_MODE_AUTO ? "auto" : "mech");
         cJSON_AddItemToObject(root, "reportOverlay", report);
     }
     {

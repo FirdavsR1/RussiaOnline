@@ -79,6 +79,8 @@ static HWND g_status;
 static HWND g_gameStatus;
 static HWND g_toggleHotkey;
 static HWND g_restoreClip;
+static HWND g_reportModeCombo;
+static HWND g_reportModeStatus;
 static HWND g_captureBind;
 static HWND g_captureToggle;
 static HWND g_scanHotkey;
@@ -730,6 +732,8 @@ static void load_settings_controls(void) {
     }
     SendMessageW(g_scanAutoCopy, BM_SETCHECK, g_config.scanner.auto_copy ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(g_scanSound, BM_SETCHECK, g_config.scanner.sound ? BST_CHECKED : BST_UNCHECKED, 0);
+    if (g_reportModeCombo) SendMessageW(g_reportModeCombo, CB_SETCURSEL,
+        g_config.report.mode == REPORT_MODE_AUTO ? 0 : 1, 0);
     if (g_reportHints) SendMessageW(g_reportHints, BM_SETCHECK, g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_reportHintsAnswers) SendMessageW(g_reportHintsAnswers, BM_SETCHECK, g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_reportAutoSendAnswers) SendMessageW(g_reportAutoSendAnswers, BM_SETCHECK,
@@ -1798,15 +1802,13 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"ШАБЛОН ДЛЯ !dm", 752, 588, 1198, 608, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else {
         paint_header(dc, L"Настройки", L"КЛАВИШИ · БУФЕР ОБМЕНА · ОФОРМЛЕНИЕ · ДАННЫЕ · ФОНОВЫЙ РЕЖИМ");
-        paint_card(dc, CONTENT_X, 126, 718, 344, L"ГОРЯЧИЕ КЛАВИШИ");
-        paint_card(dc, 734, 126, CONTENT_R, 344, L"ФАЙЛ НАСТРОЕК");
+        paint_card(dc, CONTENT_X, 126, 718, 356, L"ГОРЯЧИЕ КЛАВИШИ");
+        paint_card(dc, 734, 126, CONTENT_R, 356, L"ФАЙЛ НАСТРОЕК");
         paint_card(dc, CONTENT_X, 360, 718, 632, L"ПАнель кнопок и обслуживание");
         paint_card(dc, 734, 360, CONTENT_R, 632, L"РАБОТА В ФОНЕ");
         draw_text(dc, L"КЛАВИША ОТКРЫТИЯ ПАНЕЛИ", CONTENT_X + 18, 166, 700, 186, g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         draw_text(dc, L"Одна клавиша или Ctrl / Alt / Shift / Win.", CONTENT_X + 18, 254,
             698, 274, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        draw_text(dc, L"Numpad — по скан-коду, с учётом NumLock.", CONTENT_X + 18, 314,
-            698, 336, g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         {
             wchar_t path[MAX_PATH];
             config_path(path, MAX_PATH);
@@ -1982,6 +1984,12 @@ static void create_settings_page(HWND hwnd) {
     g_restoreClip = make_check(hwnd, L"Восстанавливать буфер обмена после вставки", IDC_RESTORE_CLIP, 260, 232, 440, 22);
     make_button(hwnd, L"Сохранить настройки", IDC_SAVE_SETTINGS, 260, 278, 210, 30);
     make_button(hwnd, L"Открыть конфиг", IDC_OPEN_CONFIG, 486, 278, 214, 30);
+    make_label(hwnd, L"РЕЖИМ ПАНЕЛИ", 278, 312, 190, 20, g_fontCaption);
+    g_reportModeCombo = make_combo(hwnd, IDC_REPORT_MODE, 486, 308, 214, 120);
+    SendMessageW(g_reportModeCombo, CB_ADDSTRING, 0, (LPARAM)L"AUTO · по окну");
+    SendMessageW(g_reportModeCombo, CB_ADDSTRING, 0, (LPARAM)L"MECH · вручную");
+    SendMessageW(g_reportModeCombo, CB_SETCURSEL, 1, 0);
+    g_reportModeStatus = make_label(hwnd, L"", 260, 338, 440, 18, g_fontSmall);
 
     make_button(hwnd, L"Экспорт настроек", IDC_EXPORT, 752, 276, 214, 30);
     make_button(hwnd, L"Импорт настроек", IDC_IMPORT, 980, 276, 218, 30);
@@ -2209,6 +2217,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                         free(g_config.toggle_hotkey);
                         g_config.toggle_hotkey = xstrdup(normalized);
                         g_config.restore_clipboard = SendMessageW(g_restoreClip, BM_GETCHECK, 0, 0) == BST_CHECKED;
+                        if (g_reportModeCombo) {
+                            g_config.report.mode = SendMessageW(g_reportModeCombo, CB_GETCURSEL, 0, 0) == 0
+                                ? REPORT_MODE_AUTO : REPORT_MODE_MECH;
+                        }
                         set_text_utf8(g_toggleHotkey, normalized);
                         config_save();
                         input_register_hotkeys();
@@ -2218,6 +2230,21 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     free(hotkey);
                     return 0;
                 }
+                case IDC_REPORT_MODE:
+                    if (code == CBN_SELCHANGE) {
+                        int auto_mode = SendMessageW((HWND)lParam, CB_GETCURSEL, 0, 0) == 0;
+                        g_config.report.mode = auto_mode ? REPORT_MODE_AUTO : REPORT_MODE_MECH;
+                        g_reportMode = 0;
+                        g_chatMode = 0;
+                        g_cursorFree = 0;
+                        report_overlay_hide();
+                        config_save();
+                        ui_set_status(auto_mode
+                            ? L"AUTO: панель определяется по тексту окна обращений."
+                            : L"MECH: 4 — панель, Esc / клик — закрыть.");
+                        if (g_reportModeStatus) SetWindowTextW(g_reportModeStatus, report_watcher_status());
+                    }
+                    return 0;
                 case IDC_SAVE_APPEARANCE:
                     save_appearance_controls();
                     ui_refresh_binds();
@@ -2471,10 +2498,18 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     g_togglePollDown = 0;
                 }
                 sync_game_presentation();
-                if (report_watcher_available()) {
-                    /* Панель следует за фактическим состоянием окна
-                       обращений, определённым по его тексту. Клики и
-                       клавиши здесь не используются. */
+                if (g_reportModeStatus) {
+                    const wchar_t *mode_status = report_watcher_status();
+                    wchar_t old_status[256];
+                    old_status[0] = 0;
+                    GetWindowTextW(g_reportModeStatus, old_status, 256);
+                    if (wcscmp(old_status, mode_status) != 0) {
+                        SetWindowTextW(g_reportModeStatus, mode_status);
+                    }
+                }
+                if (g_config.report.mode == REPORT_MODE_AUTO && report_watcher_available()) {
+                    /* AUTO: панель следует за фактическим состоянием окна
+                       обращений, определённым по его тексту. */
                     input_set_report_window_state(report_watcher_is_open());
                 }
                 if (report_overlay_is_editing()) {
@@ -2486,13 +2521,13 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                        возврата в окно настроек. На игровое состояние оно не
                        влияет. */
                     report_overlay_sync(input_is_game_active() && !IsWindowVisible(hwnd));
-                } else if (report_watcher_available()) {
-                    /* Главное правило: окно обращений открыто — кнопки
-                       видны; закрыто — скрыты. Никаких кликов/клавиш. */
+                } else if (g_config.report.mode == REPORT_MODE_AUTO && report_watcher_available()) {
+                    /* Главное правило AUTO: окно открыто — кнопки видны;
+                       закрыто — скрыты. */
                     report_overlay_sync(input_is_game_active()
                         && report_watcher_is_open() && !IsWindowVisible(hwnd));
                 } else {
-                    /* Ручной запасной режим только при недоступном OCR. */
+                    /* MECH: прежний ручной режим 4 / Esc / клик. */
                     report_overlay_sync(input_is_game_active() && g_reportMode && !g_chatMode
                         && !g_cursorFree && !IsWindowVisible(hwnd));
                 }

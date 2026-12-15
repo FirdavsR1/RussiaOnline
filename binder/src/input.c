@@ -585,7 +585,20 @@ static LRESULT CALLBACK mouse_proc(int code, WPARAM wParam, LPARAM lParam) {
     MSLLHOOKSTRUCT *m = (MSLLHOOKSTRUCT *)lParam;
     if (code == HC_ACTION && m && !(m->flags & LLMHF_INJECTED)) {
         if (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN) {
-            if (input_is_game_active()) clear_typed();
+            if (input_is_game_active()) {
+                clear_typed();
+                /* MECH: прежнее ручное закрытие. Клик по игровой области,
+                   включая жёлтые на скриншоте кнопки быстрых действий,
+                   закрывает панель; клики по кнопкам Binder исключены. */
+                if (g_config.report.mode == REPORT_MODE_MECH
+                    && g_reportMode && !report_overlay_is_editing()
+                    && !report_overlay_is_button_point(m->pt.x, m->pt.y)) {
+                    g_reportMode = 0;
+                    g_chatMode = 0;
+                    clear_typed();
+                    report_overlay_hide();
+                }
+            }
         }
     }
     return CallNextHookEx(g_mouseHook, code, wParam, lParam);
@@ -773,14 +786,26 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     }
 
     if (g_reportMode) {
-        /* При работающем автоопределении клавиша 4 не управляет панелью:
-           она видна, пока открыто окно обращений. Ручное закрытие
-           оставлено только для режима без OCR. */
+        /* MECH: повторная 4 закрывает панель. В AUTO клавиша 4
+           видимость не меняет — панель следует за окном обращений. */
         if (k->scanCode == 0x05) {
-            if (!report_watcher_available() && key_is_down_once(k->vkCode)) {
+            if (g_config.report.mode == REPORT_MODE_MECH && key_is_down_once(k->vkCode)) {
                 g_reportMode = 0;
                 g_chatMode = 0;
                 clear_typed();
+                report_overlay_hide();
+            }
+            return CallNextHookEx(g_hook, code, wParam, lParam);
+        }
+        if (g_config.report.mode == REPORT_MODE_MECH
+            && (k->vkCode == VK_RETURN || k->vkCode == VK_SPACE)) {
+            /* Прежняя ручная механика: Enter/Space по кнопке быстрого
+               взаимодействия закрывают панель вместе с игровым окном. */
+            if (key_is_down_once(k->vkCode)) {
+                g_reportMode = 0;
+                g_chatMode = 0;
+                clear_typed();
+                if (!report_overlay_is_editing()) report_overlay_hide();
             }
             return CallNextHookEx(g_hook, code, wParam, lParam);
         }
@@ -790,19 +815,11 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
     }
 
     if (k->scanCode == 0x05) { /* 4 */
-        if (key_is_down_once(k->vkCode)) {
-            /* В автоматическом режиме панель следует за окном обращений,
-               а не за ручным переключателем. Ручной режим остаётся только
-               как запасной вариант, если OCR недоступен. */
-            if (!report_watcher_available()) {
-                if (g_cursorFree) {
-                    clear_typed();
-                } else {
-                    g_reportMode = 1;
-                    g_chatMode = 0;
-                    clear_typed();
-                }
-            }
+        if (key_is_down_once(k->vkCode) && g_config.report.mode == REPORT_MODE_MECH) {
+            g_reportMode = 1;
+            g_chatMode = 0;
+            g_cursorFree = 0;
+            clear_typed();
         }
         return CallNextHookEx(g_hook, code, wParam, lParam);
     }
