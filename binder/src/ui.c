@@ -2241,7 +2241,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                         config_save();
                         ui_set_status(auto_mode
                             ? L"AUTO: панель определяется по тексту окна обращений."
-                            : L"MECH: 4 — панель, Esc / клик — закрыть.");
+                            : L"MECH: 4 / Esc / кнопки действий — закрыть.");
                         if (g_reportModeStatus) SetWindowTextW(g_reportModeStatus, report_watcher_status());
                     }
                     return 0;
@@ -2527,7 +2527,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     report_overlay_sync(input_is_game_active()
                         && report_watcher_is_open() && !IsWindowVisible(hwnd));
                 } else {
-                    /* MECH: прежний ручной режим 4 / Esc / клик. */
+                    /* MECH: 4 / Esc / кнопки быстрых действий. */
                     report_overlay_sync(input_is_game_active() && g_reportMode && !g_chatMode
                         && !g_cursorFree && !IsWindowVisible(hwnd));
                 }

@@ -581,23 +581,43 @@ static int numpad_vk_from_scan(const KBDLLHOOKSTRUCT *k) {
     return 0;
 }
 
+static int mech_action_button_point(int x, int y) {
+    HWND game = input_game_window();
+    RECT client;
+    POINT origin = {0, 0};
+    int cw, ch;
+    int left, top, right, bottom;
+    if (!game || !IsWindow(game) || IsIconic(game)) return 0;
+    if (!GetClientRect(game, &client) || !ClientToScreen(game, &origin)) return 0;
+    cw = client.right - client.left;
+    ch = client.bottom - client.top;
+    if (cw < 640 || ch < 360) return 0;
+    /* Область кнопок быстрых действий, обведённых на image-27:
+       x=1125..1904, y=876..984 при 1920x1080. Привязываем её к правому
+       нижнему углу, как игровой интерфейс, и немного расширяем. Жёлтая
+       разметка — только ориентир, её цвет во время игры не проверяется. */
+    left = origin.x + cw - 815 * ch / 1080;
+    right = origin.x + cw - 4 * ch / 1080;
+    top = origin.y + ch - 220 * ch / 1080;
+    bottom = origin.y + ch - 80 * ch / 1080;
+    return x >= left && x < right && y >= top && y < bottom;
+}
+
 static LRESULT CALLBACK mouse_proc(int code, WPARAM wParam, LPARAM lParam) {
     MSLLHOOKSTRUCT *m = (MSLLHOOKSTRUCT *)lParam;
     if (code == HC_ACTION && m && !(m->flags & LLMHF_INJECTED)) {
-        if (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN) {
-            if (input_is_game_active()) {
+        if (wParam == WM_LBUTTONDOWN && input_is_game_active()) {
+            clear_typed();
+            /* MECH: закрываем только по кнопкам быстрых действий справа
+               внизу. Обычный клик по обращениям панель не скрывает. */
+            if (g_config.report.mode == REPORT_MODE_MECH
+                && g_reportMode && !report_overlay_is_editing()
+                && !report_overlay_is_button_point(m->pt.x, m->pt.y)
+                && mech_action_button_point(m->pt.x, m->pt.y)) {
+                g_reportMode = 0;
+                g_chatMode = 0;
                 clear_typed();
-                /* MECH: прежнее ручное закрытие. Клик по игровой области,
-                   включая жёлтые на скриншоте кнопки быстрых действий,
-                   закрывает панель; клики по кнопкам Binder исключены. */
-                if (g_config.report.mode == REPORT_MODE_MECH
-                    && g_reportMode && !report_overlay_is_editing()
-                    && !report_overlay_is_button_point(m->pt.x, m->pt.y)) {
-                    g_reportMode = 0;
-                    g_chatMode = 0;
-                    clear_typed();
-                    report_overlay_hide();
-                }
+                report_overlay_hide();
             }
         }
     }
@@ -794,18 +814,6 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
                 g_chatMode = 0;
                 clear_typed();
                 report_overlay_hide();
-            }
-            return CallNextHookEx(g_hook, code, wParam, lParam);
-        }
-        if (g_config.report.mode == REPORT_MODE_MECH
-            && (k->vkCode == VK_RETURN || k->vkCode == VK_SPACE)) {
-            /* Прежняя ручная механика: Enter/Space по кнопке быстрого
-               взаимодействия закрывают панель вместе с игровым окном. */
-            if (key_is_down_once(k->vkCode)) {
-                g_reportMode = 0;
-                g_chatMode = 0;
-                clear_typed();
-                if (!report_overlay_is_editing()) report_overlay_hide();
             }
             return CallNextHookEx(g_hook, code, wParam, lParam);
         }

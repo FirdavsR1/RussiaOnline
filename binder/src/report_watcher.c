@@ -312,7 +312,7 @@ int report_watcher_is_open(void) {
 
 const wchar_t *report_watcher_status(void) {
     if (g_config.report.mode != REPORT_MODE_AUTO) {
-        return L"MECH: 4 — открыть/закрыть, Esc / клик по игре — закрыть.";
+        return L"MECH: 4 / Esc / кнопки действий — закрыть.";
     }
     switch (InterlockedCompareExchange(&g_watcherState, 0, 0)) {
         case WATCH_STATE_NO_GAME:
