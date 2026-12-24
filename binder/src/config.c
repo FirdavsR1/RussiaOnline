@@ -1,9 +1,12 @@
 #include "app.h"
 #include "../third_party/cjson/cJSON.h"
+#include "default_config.h"
 
 #ifndef CP_UTF8
 #define CP_UTF8 65001
 #endif
+
+static int g_reference_loading;
 
 char *xstrdup(const char *s) {
     size_t n;
@@ -90,6 +93,17 @@ void config_free(void) {
     free(g_config.binds);
     g_config.binds = NULL;
     g_config.bind_count = 0;
+    for (i = 0; i < g_config.static_count; i++) {
+        free(g_config.statics[i].name);
+        free(g_config.statics[i].value);
+        free(g_config.statics[i].variable);
+    }
+    free(g_config.statics);
+    g_config.statics = NULL;
+    g_config.static_count = 0;
+    g_config.ui_animations = 1;
+    g_config.start_minimized = 0;
+    g_config.notifications = 1;
 }
 
 static void add_category_raw(const char *name) {
@@ -178,8 +192,9 @@ static void add_admin_static(const char *name, const char *trigger, const char *
 static void scanner_defaults(void) {
     free(g_config.scanner.hotkey);
     g_config.scanner.hotkey = xstrdup("Ctrl+Alt+S");
-    g_config.scanner.width = 720;
-    g_config.scanner.height = 240;
+    g_config.scanner.shape = SCAN_SHAPE_ELLIPSE;
+    g_config.scanner.width = 540;
+    g_config.scanner.height = 280;
     g_config.scanner.offset_x = 0;
     g_config.scanner.offset_y = 0;
     g_config.scanner.auto_copy = 1;
@@ -203,12 +218,22 @@ void config_defaults(void) {
     config_free();
     g_config.toggle_hotkey = xstrdup("Alt+E");
     g_config.restore_clipboard = 1;
+    g_config.ui_animations = 1;
+    g_config.start_minimized = 0;
+    g_config.notifications = 1;
     scanner_defaults();
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
     g_config.report.auto_send = 0;
-    g_config.config_version = 10;
+    g_config.report.mode = REPORT_MODE_MECH;
+    g_config.config_version = 13;
+    g_config.statics = (StaticVariable *)xrealloc(g_config.statics, sizeof(StaticVariable));
+    memset(g_config.statics, 0, sizeof(StaticVariable));
+    g_config.statics[0].name = xstrdup("Мой Static ID");
+    g_config.statics[0].value = xstrdup("106762");
+    g_config.statics[0].variable = xstrdup("myStatic");
+    g_config.static_count = 1;
     add_category_raw("Быстрые ответы");
     add_category_raw("Чат");
     add_category_raw("Персонаж");
@@ -264,6 +289,13 @@ static int write_whole_file(const wchar_t *path, const char *data) {
     fwrite(data, 1, strlen(data), f);
     fclose(f);
     return 1;
+}
+
+int config_reset_reference(void) {
+    wchar_t path[MAX_PATH];
+    config_path(path, MAX_PATH);
+    if (!write_whole_file(path, k_reference_config)) return 0;
+    return config_load();
 }
 
 static char *json_string(cJSON *obj, const char *key, const char *fallback) {
@@ -396,6 +428,15 @@ int config_load(void) {
     config_path(path, MAX_PATH);
     data = read_whole_file(path);
     if (!data) {
+        /* Первый запуск: устанавливаем эталонный конфиг пользователя.
+           Защита от рекурсии нужна только на случай ошибки чтения/записи. */
+        if (!g_reference_loading) {
+            int ok;
+            g_reference_loading = 1;
+            ok = write_whole_file(path, k_reference_config) ? config_load() : 0;
+            g_reference_loading = 0;
+            if (ok) return 1;
+        }
         config_defaults();
         config_save();
         return 1;
@@ -410,19 +451,35 @@ int config_load(void) {
     config_free();
     g_config.toggle_hotkey = json_string(root, "toggleHotkey", "Alt+E");
     g_config.restore_clipboard = json_int(root, "restoreClipboard", 1);
+    g_config.ui_animations = 1;
+    g_config.start_minimized = 0;
+    g_config.notifications = 1;
+    {
+        cJSON *app = cJSON_GetObjectItemCaseSensitive(root, "app");
+        if (cJSON_IsObject(app)) {
+            g_config.ui_animations = json_int(app, "animations", 1);
+            g_config.start_minimized = json_int(app, "startMinimized", 0);
+            g_config.notifications = json_int(app, "notifications", 1);
+        }
+    }
     g_config.config_version = json_int(root, "version", 1);
     scanner_defaults();
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
     g_config.report.auto_send = 0;
+    g_config.report.mode = REPORT_MODE_MECH;
     {
         cJSON *report = cJSON_GetObjectItemCaseSensitive(root, "reportOverlay");
         if (cJSON_IsObject(report)) {
+            char *mode;
             g_config.report.opacity = json_int(report, "opacity", 232);
             g_config.report.scale = json_int(report, "scale", 100);
             g_config.report.show_hints = json_int(report, "showHints", 1);
             g_config.report.auto_send = json_int(report, "autoSend", 0);
+            mode = json_string(report, "mode", "mech");
+            g_config.report.mode = strcmp(mode, "auto") == 0 ? REPORT_MODE_AUTO : REPORT_MODE_MECH;
+            free(mode);
         }
     }
     if (g_config.report.opacity < 140) g_config.report.opacity = 140;
@@ -438,6 +495,8 @@ int config_load(void) {
             char *s = json_string(scan, "hotkey", "Ctrl+Alt+S");
             free(g_config.scanner.hotkey);
             g_config.scanner.hotkey = s;
+            g_config.scanner.shape = json_int(scan, "shape", SCAN_SHAPE_RECTANGLE);
+            if (g_config.scanner.shape != SCAN_SHAPE_ELLIPSE) g_config.scanner.shape = SCAN_SHAPE_RECTANGLE;
             g_config.scanner.width = json_int(scan, "width", 720);
             g_config.scanner.height = json_int(scan, "height", 240);
             g_config.scanner.offset_x = json_int(scan, "offsetX", 0);
@@ -468,6 +527,27 @@ int config_load(void) {
     if (g_config.scanner.offset_x > 1200) g_config.scanner.offset_x = 1200;
     if (g_config.scanner.offset_y < -800) g_config.scanner.offset_y = -800;
     if (g_config.scanner.offset_y > 800) g_config.scanner.offset_y = 800;
+
+    {
+        cJSON *statics = cJSON_GetObjectItemCaseSensitive(root, "statics");
+        if (cJSON_IsArray(statics)) {
+            int si;
+            for (si = 0; si < cJSON_GetArraySize(statics); si++) {
+                cJSON *entry = cJSON_GetArrayItem(statics, si);
+                if (!cJSON_IsObject(entry)) continue;
+                {
+                    char *name = json_string(entry, "name", "Static ID");
+                    char *value = json_string(entry, "value", "");
+                    char *variable = json_string(entry, "variable", "");
+                    if (*variable) config_add_static_variable(name, value, variable);
+                    free(name); free(value); free(variable);
+                }
+            }
+        }
+        if (g_config.static_count == 0) {
+            config_add_static_variable("Мой Static ID", "106762", "myStatic");
+        }
+    }
 
     cats = cJSON_GetObjectItemCaseSensitive(root, "categories");
     if (cJSON_IsArray(cats)) {
@@ -638,6 +718,56 @@ int config_load(void) {
         g_config.config_version = 10;
         config_save();
     }
+    if (g_config.config_version < 11) {
+        /* Единый список кнопок обращений. Категории и лишний переключатель
+           «включена» больше не участвуют в интерфейсе, но JSON остаётся
+           совместимым со старыми сборками. */
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            if (!b->is_answer) continue;
+            if (b->report_title && *b->report_title) {
+                free(b->name);
+                b->name = xstrdup(b->report_title);
+            }
+            free(b->report_title);
+            b->report_title = xstrdup(b->name ? b->name : "Ответ");
+            free(b->category);
+            b->category = xstrdup("Быстрые ответы");
+            b->enabled = 1;
+            b->show_in_reports = 1;
+        }
+        g_config.config_version = 11;
+        config_save();
+    }
+    if (g_config.config_version < 12) {
+        /* В 4.3.0 список ответов единый: видимость кнопки больше не
+           настраивается отдельно. Не нужна — удаляется. */
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            if (!b->is_answer) continue;
+            b->enabled = 1;
+            b->show_in_reports = 1;
+        }
+        g_config.config_version = 12;
+        config_save();
+    }
+    if (g_config.config_version < 13) {
+        /* Старые координаты относились к трём зонам «Персонаж / Задания /
+           Обращение». В 4.3.0 кнопки собираются в одну аккуратную панель,
+           поэтому один раз возвращаем им автоматическую раскладку. Дальше
+           пользователь может снова двигать и растягивать каждую кнопку. */
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            if (!b->is_answer) continue;
+            b->report_custom = 0;
+            b->report_x = 0;
+            b->report_y = 0;
+            b->report_w = 0;
+            b->report_h = 0;
+        }
+        g_config.config_version = 13;
+        config_save();
+    }
     cJSON_Delete(root);
     return 1;
 }
@@ -654,11 +784,19 @@ int config_save(void) {
     cJSON_AddStringToObject(root, "toggleHotkey", g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");
     cJSON_AddBoolToObject(root, "restoreClipboard", g_config.restore_clipboard);
     {
+        cJSON *app = cJSON_CreateObject();
+        cJSON_AddBoolToObject(app, "animations", g_config.ui_animations);
+        cJSON_AddBoolToObject(app, "startMinimized", g_config.start_minimized);
+        cJSON_AddBoolToObject(app, "notifications", g_config.notifications);
+        cJSON_AddItemToObject(root, "app", app);
+    }
+    {
         cJSON *report = cJSON_CreateObject();
         cJSON_AddNumberToObject(report, "opacity", g_config.report.opacity);
         cJSON_AddNumberToObject(report, "scale", g_config.report.scale);
         cJSON_AddBoolToObject(report, "showHints", g_config.report.show_hints);
         cJSON_AddBoolToObject(report, "autoSend", g_config.report.auto_send);
+        cJSON_AddStringToObject(report, "mode", g_config.report.mode == REPORT_MODE_AUTO ? "auto" : "mech");
         cJSON_AddItemToObject(root, "reportOverlay", report);
     }
     {
@@ -666,6 +804,7 @@ int config_save(void) {
         cJSON *history = cJSON_CreateArray();
         int hi;
         cJSON_AddStringToObject(scan, "hotkey", g_config.scanner.hotkey ? g_config.scanner.hotkey : "Ctrl+Alt+S");
+        cJSON_AddNumberToObject(scan, "shape", g_config.scanner.shape);
         cJSON_AddNumberToObject(scan, "width", g_config.scanner.width);
         cJSON_AddNumberToObject(scan, "height", g_config.scanner.height);
         cJSON_AddNumberToObject(scan, "offsetX", g_config.scanner.offset_x);
@@ -679,6 +818,17 @@ int config_save(void) {
         }
         cJSON_AddItemToObject(scan, "history", history);
         cJSON_AddItemToObject(root, "scanner", scan);
+    }
+    {
+        cJSON *statics = cJSON_CreateArray();
+        for (i = 0; i < g_config.static_count; i++) {
+            cJSON *entry = cJSON_CreateObject();
+            cJSON_AddStringToObject(entry, "name", g_config.statics[i].name ? g_config.statics[i].name : "");
+            cJSON_AddStringToObject(entry, "value", g_config.statics[i].value ? g_config.statics[i].value : "");
+            cJSON_AddStringToObject(entry, "variable", g_config.statics[i].variable ? g_config.statics[i].variable : "");
+            cJSON_AddItemToArray(statics, entry);
+        }
+        cJSON_AddItemToObject(root, "statics", statics);
     }
     for (i = 0; i < g_config.category_count; i++) {
         cJSON_AddItemToArray(cats, cJSON_CreateString(g_config.categories[i]));
@@ -793,9 +943,12 @@ void config_bind_short_title(const Bind *b, wchar_t *out, size_t cap) {
     if (!out || cap == 0) return;
     out[0] = 0;
     if (!b) return;
-    auto_title = !(b->report_title && *b->report_title);
+    /* В 4.3.0 у кнопки обращения одно название: оно же является
+       текстом на кнопке. Для старых записей reportTitle остаётся
+       резервным источником, чтобы раскладка не потеряла подписи. */
+    auto_title = b->is_answer ? !(b->name && *b->name) : !(b->report_title && *b->report_title);
     if (!auto_title) {
-        source = b->report_title;
+        source = b->is_answer ? b->name : b->report_title;
     } else {
         source = b->value ? b->value : "";
     }
@@ -919,6 +1072,90 @@ int config_create_answer(int zone) {
     b->name = xstrdup("Новый ответ");
     free(b->value);
     b->value = xstrdup("");
+    free(b->report_title);
+    b->report_title = xstrdup("Новый ответ");
     config_save();
     return index;
+}
+
+int config_duplicate_bind(int index) {
+    Bind *src = config_bind_at(index);
+    Bind copy;
+    int i;
+    if (!src || src->is_answer || g_config.bind_count >= MAX_BINDS) return -1;
+    memset(&copy, 0, sizeof(copy));
+    copy.name = xstrdup(src->name ? src->name : "Бинд");
+    copy.category = xstrdup(src->category ? src->category : "");
+    copy.is_answer = 0;
+    copy.hotkey = xstrdup("");
+    copy.value = xstrdup(src->value ? src->value : "");
+    copy.type = src->type;
+    copy.enabled = src->enabled;
+    copy.only_reports = src->only_reports;
+    copy.context = src->context;
+    copy.open_chat = src->open_chat;
+    copy.send_enter = src->send_enter;
+    copy.trigger_enter = src->trigger_enter;
+    copy.show_in_reports = 0;
+    copy.report_custom = src->report_custom;
+    copy.report_x = src->report_x;
+    copy.report_y = src->report_y;
+    copy.report_w = src->report_w;
+    copy.report_h = src->report_h;
+    copy.report_title = xstrdup(src->report_title ? src->report_title : "");
+    for (i = 0; i < src->trigger_count; i++) {
+        copy.triggers = (char **)xrealloc(copy.triggers, sizeof(char *) * (copy.trigger_count + 1));
+        copy.triggers[copy.trigger_count++] = xstrdup(src->triggers[i]);
+    }
+    {
+        size_t n = strlen(copy.name) + 16;
+        char *with_copy = (char *)xmalloc(n);
+        _snprintf(with_copy, n, "%s · копия", copy.name);
+        free(copy.name);
+        copy.name = with_copy;
+    }
+    g_config.binds = (Bind *)xrealloc(g_config.binds, sizeof(Bind) * (g_config.bind_count + 1));
+    g_config.binds[g_config.bind_count] = copy;
+    g_config.bind_count++;
+    config_save();
+    return g_config.bind_count - 1;
+}
+
+int config_add_static_variable(const char *name, const char *value, const char *variable) {
+    StaticVariable *item;
+    g_config.statics = (StaticVariable *)xrealloc(g_config.statics,
+        sizeof(StaticVariable) * (g_config.static_count + 1));
+    item = &g_config.statics[g_config.static_count];
+    memset(item, 0, sizeof(*item));
+    item->name = xstrdup(name && *name ? name : "Новый Static ID");
+    item->value = xstrdup(value ? value : "");
+    item->variable = xstrdup(variable && *variable ? variable : "staticVar");
+    g_config.static_count++;
+    return g_config.static_count - 1;
+}
+
+void config_delete_static_variable(int index) {
+    int i;
+    if (index < 0 || index >= g_config.static_count) return;
+    free(g_config.statics[index].name);
+    free(g_config.statics[index].value);
+    free(g_config.statics[index].variable);
+    for (i = index; i < g_config.static_count - 1; i++) {
+        g_config.statics[i] = g_config.statics[i + 1];
+    }
+    g_config.static_count--;
+    if (g_config.static_count == 0) {
+        free(g_config.statics);
+        g_config.statics = NULL;
+    }
+}
+
+int config_static_variable_index(const char *variable) {
+    int i;
+    if (!variable || !*variable) return -1;
+    for (i = 0; i < g_config.static_count; i++) {
+        const char *v = g_config.statics[i].variable;
+        if (v && _stricmp(v, variable) == 0) return i;
+    }
+    return -1;
 }
