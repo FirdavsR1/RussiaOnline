@@ -4,6 +4,7 @@ HINSTANCE g_hInst = NULL;
 HWND g_hwnd = NULL;
 Config g_config = {0};
 int g_reportMode = 0;
+int g_reportManualClosed = 0;
 int g_chatMode = 0;
 int g_cursorFree = 0;
 int g_captureActive = 0;
@@ -81,10 +82,12 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     }
     input_init();
     scanner_init();
+    report_watcher_init();
     /* Показываем панель сразу: первый запуск не должен выглядеть так,
        будто программа не запустилась. В игре панель станет overlay, на
        рабочем столе останется обычным окном настроек. */
-    ui_show();
+    if (g_config.start_minimized) ui_hide();
+    else ui_show();
     {
         wchar_t tip[256];
         wchar_t *hotkey = utf8_to_wide(g_config.toggle_hotkey ? g_config.toggle_hotkey : "Alt+E");

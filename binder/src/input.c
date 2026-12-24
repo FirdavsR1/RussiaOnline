@@ -214,6 +214,7 @@ static void clear_typed(void) {
 }
 
 static void reset_modes(void) {
+    if (g_reportMode) g_reportManualClosed = 1;
     g_reportMode = 0;
     g_chatMode = 0;
     g_cursorFree = 0;
@@ -563,11 +564,44 @@ static int numpad_bind_from_key(const KBDLLHOOKSTRUCT *k) {
     return -1;
 }
 
+static int mech_action_button_point(int x, int y) {
+    HWND game = input_game_window();
+    RECT client;
+    POINT origin = {0, 0};
+    int cw, ch;
+    int left, top, right, bottom;
+    if (!game || !IsWindow(game) || IsIconic(game)) return 0;
+    if (!GetClientRect(game, &client) || !ClientToScreen(game, &origin)) return 0;
+    cw = client.right - client.left;
+    ch = client.bottom - client.top;
+    if (cw < 640 || ch < 360) return 0;
+    /* Кнопки быстрых действий справа внизу. Привязка к правому нижнему
+       углу одинаково работает в оконном и borderless-режиме. */
+    left = origin.x + cw - 815 * ch / 1080;
+    right = origin.x + cw - 4 * ch / 1080;
+    top = origin.y + ch - 220 * ch / 1080;
+    bottom = origin.y + ch - 80 * ch / 1080;
+    return x >= left && x < right && y >= top && y < bottom;
+}
+
 static LRESULT CALLBACK mouse_proc(int code, WPARAM wParam, LPARAM lParam) {
     MSLLHOOKSTRUCT *m = (MSLLHOOKSTRUCT *)lParam;
     if (code == HC_ACTION && m && !(m->flags & LLMHF_INJECTED)) {
-        if (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN) {
-            if (input_is_game_active()) clear_typed();
+        if (wParam == WM_LBUTTONDOWN && input_is_game_active()) {
+            clear_typed();
+            /* MECH: закрываем панель только кнопками быстрых действий
+               справа внизу. Клик по самим кнопкам Binder исключён,
+               обычный клик по обращениям панель не скрывает. */
+            if (g_config.report.mode == REPORT_MODE_MECH
+                && g_reportMode && !report_overlay_is_editing()
+                && !report_overlay_is_button_point(m->pt.x, m->pt.y)
+                && mech_action_button_point(m->pt.x, m->pt.y)) {
+                g_reportManualClosed = 1;
+                g_reportMode = 0;
+                g_chatMode = 0;
+                clear_typed();
+                report_overlay_hide();
+            }
         }
     }
     return CallNextHookEx(g_mouseHook, code, wParam, lParam);
@@ -740,6 +774,7 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
         /* Повторное 4 закрывает панель обращений так же, как Esc. */
         if (k->scanCode == 0x05) {
             if (key_is_down_once(k->vkCode)) {
+                g_reportManualClosed = 1;
                 g_reportMode = 0;
                 g_chatMode = 0;
                 clear_typed();
@@ -756,6 +791,7 @@ static LRESULT CALLBACK keyboard_proc(int code, WPARAM wParam, LPARAM lParam) {
             if (g_cursorFree) {
                 clear_typed();
             } else {
+                g_reportManualClosed = 0;
                 g_reportMode = 1;
                 g_chatMode = 0;
                 clear_typed();
@@ -1318,6 +1354,16 @@ static void append_part(char **buffer, size_t *len, size_t *cap, const char *par
     (*buffer)[*len] = 0;
 }
 
+static void append_part_n(char **buffer, size_t *len, size_t *cap, const char *part, size_t n) {
+    if (*len + n + 1 > *cap) {
+        while (*len + n + 1 > *cap) *cap = *cap ? *cap * 2 : 256;
+        *buffer = (char *)xrealloc(*buffer, *cap);
+    }
+    memcpy(*buffer + *len, part, n);
+    *len += n;
+    (*buffer)[*len] = 0;
+}
+
 static int token_is(const char *token, size_t len, const char *name) {
     size_t i;
     if (strlen(name) != len) return 0;
@@ -1368,11 +1414,23 @@ static char *expand_placeholders(const char *value, int *missing_static) {
                         _snprintf(replacement, sizeof(replacement), "%02d.%02d.%04d", st.wDay, st.wMonth, st.wYear);
                     }
                 } else {
-                    append_part(&out, &len, &cap, "{");
-                    append_part(&out, &len, &cap, p + 1);
-                    append_part(&out, &len, &cap, "}");
-                    p = end + 1;
-                    continue;
+                    char token[96];
+                    int si;
+                    size_t copy_len = n < sizeof(token) - 1 ? n : sizeof(token) - 1;
+                    memcpy(token, p + 1, copy_len);
+                    token[copy_len] = 0;
+                    si = config_static_variable_index(token);
+                    if (si >= 0) {
+                        const char *value = g_config.statics[si].value;
+                        strncpy(replacement, value ? value : "", sizeof(replacement) - 1);
+                        replacement[sizeof(replacement) - 1] = 0;
+                    } else {
+                        append_part(&out, &len, &cap, "{");
+                        append_part_n(&out, &len, &cap, p + 1, n);
+                        append_part(&out, &len, &cap, "}");
+                        p = end + 1;
+                        continue;
+                    }
                 }
                 append_part(&out, &len, &cap, replacement);
                 p = end + 1;

@@ -26,7 +26,7 @@
 #include <wctype.h>
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.1.3"
+#define APP_VERSION "4.3.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -131,6 +131,26 @@
 #define IDC_ADD_ANSWER 198
 #define IDC_DEL_ANSWER 199
 #define IDC_REPORT_AUTOSEND 200
+#define IDC_GLOBAL_SAVE 201
+#define IDC_BIND_DUPLICATE 202
+#define IDC_BIND_SEARCH 203
+#define IDC_STATIC_LIST 204
+#define IDC_STATIC_NAME 205
+#define IDC_STATIC_VALUE 206
+#define IDC_STATIC_VAR 207
+#define IDC_STATIC_ADD 208
+#define IDC_STATIC_DELETE 209
+#define IDC_STATIC_USE_LAST 210
+#define IDC_STATIC_COPY_VAR 211
+#define IDC_VAR_PICKER 212
+#define IDC_INSERT_VAR 213
+#define IDC_ANSWER_VAR_PICKER 214
+#define IDC_ANSWER_INSERT_VAR 215
+#define IDC_UI_ANIMATIONS 216
+#define IDC_START_MINIMIZED 217
+#define IDC_NOTIFICATIONS 218
+#define IDC_SCAN_SHAPE 219
+#define IDC_REPORT_MODE 220
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -188,8 +208,21 @@ typedef struct {
     char *report_title;
 } Bind;
 
+#define SCAN_SHAPE_RECTANGLE 0
+#define SCAN_SHAPE_ELLIPSE 1
+
+#define REPORT_MODE_AUTO 0
+#define REPORT_MODE_MECH 1
+
+typedef struct {
+    char *name;
+    char *value;
+    char *variable;
+} StaticVariable;
+
 typedef struct {
     char *hotkey;
+    int shape;
     int width;
     int height;
     int offset_x;
@@ -207,15 +240,21 @@ typedef struct {
     int scale;
     int show_hints;
     int auto_send;
+    int mode;
 } ReportConfig;
 
 typedef struct {
     char *toggle_hotkey;
     int restore_clipboard;
+    int ui_animations;
+    int start_minimized;
+    int notifications;
     char **categories;
     int category_count;
     Bind *binds;
     int bind_count;
+    StaticVariable *statics;
+    int static_count;
     ScannerConfig scanner;
     ReportConfig report;
     int config_version;
@@ -225,6 +264,7 @@ extern HINSTANCE g_hInst;
 extern HWND g_hwnd;
 extern Config g_config;
 extern int g_reportMode;
+extern int g_reportManualClosed;
 extern int g_chatMode;
 extern int g_cursorFree;
 extern int g_captureActive;
@@ -242,6 +282,7 @@ void config_defaults(void);
 void config_free(void);
 int config_load(void);
 int config_save(void);
+int config_reset_reference(void);
 void config_path(wchar_t *out, size_t cap);
 int config_add_category(const char *name);
 int config_rename_category(int index, const char *name);
@@ -251,6 +292,10 @@ void config_delete_bind(int index);
 Bind *config_bind_at(int index);
 int config_create_bind(int type, const char *category);
 int config_create_answer(int zone);
+int config_duplicate_bind(int index);
+int config_add_static_variable(const char *name, const char *value, const char *variable);
+void config_delete_static_variable(int index);
+int config_static_variable_index(const char *variable);
 void config_bind_short_title(const Bind *b, wchar_t *out, size_t cap);
 
 void input_init(void);
@@ -292,9 +337,19 @@ void report_overlay_shutdown(void);
 void report_overlay_sync(int enabled);
 void report_overlay_hide(void);
 void report_overlay_show_preview(void);
+int report_overlay_is_button_point(int x, int y);
 int report_overlay_edit_mode(int enable);
 void report_overlay_reset_layout(void);
 int report_overlay_is_editing(void);
+
+int winrt_ocr_is_available(void);
+int winrt_ocr_engine_available(void);
+
+void report_watcher_init(void);
+void report_watcher_shutdown(void);
+int report_watcher_available(void);
+int report_watcher_is_open(void);
+const wchar_t *report_watcher_status(void);
 
 int ui_init(int nCmdShow);
 void ui_show(void);
