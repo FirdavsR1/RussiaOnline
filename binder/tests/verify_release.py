@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Offline checks for the Russia Online Binder 4.5.0 release.
+"""Offline checks for the Russia Online Binder 4.6.0 release.
 
 The Windows executable and GTA cannot be driven from the Linux build sandbox.
 This script therefore verifies the shipped sources and binary: the embedded
 first-run config, AUTO's OCR marker rules, MECH's action-button hit area,
-the seven-page UI, report statistics, accessible appearance controls,
-the light/dark theme, and (optionally) a clean rebuild.
+the seven-page UI, report statistics and weekday/weekend norms, accessible
+appearance controls, the light/dark theme, and (optionally) a clean rebuild.
 """
 from __future__ import annotations
 
@@ -124,7 +124,8 @@ def check_stats_rules() -> int:
 
     This covers the part that can be tested without Windows: automatic
     increments, reconciliation with subsequent clicks, vacations, monthly
-    totals, calendar ordering, and persistence across reloads.
+    totals, calendar ordering, persistence across reloads and date-dependent
+    weekday/weekend report norms.
     """
     source = (BINDER / "src/stats.c").read_text(encoding="utf-8")
     source = source.replace('#include "app.h"', '#include "stats_shim.h"')
@@ -146,7 +147,7 @@ def check_stats_rules() -> int:
         p = run([str(binary)])
         if p.returncode:
             raise AssertionError("stats rules failed:\n" + p.stdout)
-    return 20
+    return 32
 
 
 def check_mech_area() -> int:
@@ -203,7 +204,7 @@ static int ClientToScreen(HWND h, POINT *p) {
 def check_ui_contract() -> int:
     ui = (BINDER / "src/ui.c").read_text(encoding="utf-8")
     app = (BINDER / "src/app.h").read_text(encoding="utf-8")
-    assert '#define APP_VERSION "4.5.0"' in app
+    assert '#define APP_VERSION "4.6.0"' in app
     for page in ("create_home_page", "create_binds_page", "create_answers_page",
                  "create_scan_page", "create_settings_page", "create_stats_page",
                  "create_calendar_page"):
@@ -215,16 +216,20 @@ def check_ui_contract() -> int:
     assert "IDC_GLOBAL_SAVE" in ui
     assert "config_reset_reference" in (BINDER / "src/config.c").read_text(encoding="utf-8")
     rc = (BINDER / "app.rc").read_text(encoding="utf-8")
-    assert "FILEVERSION 4,5,0,0" in rc
-    assert 'VALUE "FileVersion", "4.5.0' in rc
+    assert "FILEVERSION 4,6,0,0" in rc
+    assert 'VALUE "FileVersion", "4.6.0' in rc
     # Removed complexity must stay out of the five redesigned screens.
     assert "IDC_ANSWER_ZONE" not in ui
     assert "g_scanHistory = make_list" not in ui
     assert "g_adminList = make_list" not in ui
     assert "stats_record_report_click" in (BINDER / "src/input.c").read_text(encoding="utf-8")
     assert "stats_set_manual" in (BINDER / "src/stats_ui.inc").read_text(encoding="utf-8")
+    stats_ui = (BINDER / "src/stats_ui.inc").read_text(encoding="utf-8")
+    assert "stats_report_norm(g_calVisibleYear, g_calVisibleMonth, day" in stats_ui
+    assert "stats_norm_met(&item, norm)" in stats_ui
+    assert "COL_NORM_OK_BG" in ui and "COL_NORM_BAD_BG" in ui
     assert (BINDER / "src/stats.c").exists()
-    return 7
+    return 10
 
 
 
@@ -259,6 +264,16 @@ def check_appearance_and_theme() -> int:
          "#define IDC_SETTINGS_OPACITY 239" in app),
         ("light and dark palettes", "#define IS_LIGHT_THEME()" in ui and
          "RGB(242, 244, 247)" in ui and "RGB(19, 19, 19)" in ui),
+        ("weekday norm in settings", "g_normWeekday = make_edit" in settings),
+        ("weekend norm in settings", "g_normWeekend = make_edit" in settings),
+        ("norm ids", "#define IDC_NORM_WEEKDAY 242" in app and
+         "#define IDC_NORM_WEEKEND 243" in app),
+        ("norm config load", 'json_int(app, "reportNormWeekday", 90)' in config and
+         'json_int(app, "reportNormWeekend", 120)' in config),
+        ("norm config save", '"reportNormWeekday", g_config.report_norm_weekday' in config and
+         '"reportNormWeekend", g_config.report_norm_weekend' in config),
+        ("norm defaults 90/120", "g_config.report_norm_weekday = 90" in config and
+         "g_config.report_norm_weekend = 120" in config),
     ]
     failed = [name for name, ok in checks if not ok]
     assert not failed, failed
@@ -313,7 +328,7 @@ def check_ui_geometry() -> int:
 
 def check_binary() -> int:
     exe = BINDER / "RussiaOnlineBinder.exe"
-    versioned = BINDER / "RussiaOnlineBinder-4.5.0.exe"
+    versioned = BINDER / "RussiaOnlineBinder-4.6.0.exe"
     assert exe.exists() and versioned.exists()
     data = exe.read_bytes()
     assert data[:2] == b"MZ"
@@ -321,7 +336,7 @@ def check_binary() -> int:
     assert data[pe:pe + 4] == b"PE\0\0"
     assert struct.unpack_from("<H", data, pe + 4)[0] == 0x8664
     assert data == versioned.read_bytes()
-    assert "4\x00.\x005\x00.\x000\x00".encode("latin1") in data
+    assert "4\x00.\x006\x00.\x000\x00".encode("latin1") in data
     return len(data)
 
 
@@ -341,7 +356,7 @@ def main() -> int:
     mech = check_mech_area()
     print(f"PASS MECH quick-action hit area: {mech} cases")
     stats = check_stats_rules()
-    print(f"PASS stats counter/calendar rules: {stats} checks")
+    print(f"PASS stats counter/calendar/norm rules: {stats} checks")
     pages = check_ui_contract()
     print(f"PASS seven-tab UI and version contract: {pages} pages")
     appearance = check_appearance_and_theme()

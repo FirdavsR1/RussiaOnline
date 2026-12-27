@@ -28,7 +28,7 @@
 #include "stats.h"
 
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.5.0"
+#define APP_VERSION "4.6.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -174,6 +174,8 @@
 #define IDC_SETTINGS_OPACITY 239
 #define IDC_SETTINGS_SCALE 240
 #define IDC_SETTINGS_HINTS 241
+#define IDC_NORM_WEEKDAY 242
+#define IDC_NORM_WEEKEND 243
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -277,6 +279,8 @@ typedef struct {
     int start_minimized;
     int notifications;
     int theme;
+    int report_norm_weekday;
+    int report_norm_weekend;
     char **categories;
     int category_count;
     Bind *binds;

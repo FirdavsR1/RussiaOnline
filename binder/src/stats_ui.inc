@@ -12,7 +12,10 @@ static HWND g_statsRecent;
 static HWND g_calDateLabel;
 static HWND g_calWeekdayLabel;
 static HWND g_calReportsLabel;
+static HWND g_calNormLabel;
 static HWND g_calAutoLabel;
+static int g_calNormStatus;
+
 static HWND g_calDayEdit;
 static HWND g_calVacation;
 static int g_calYear;
@@ -101,6 +104,14 @@ static int stats_parse_nonnegative(HWND edit, int *value) {
     return 1;
 }
 
+static int calendar_date_is_future(int year, int month, int day) {
+    int todayY, todayM, todayD;
+    stats_today(&todayY, &todayM, &todayD);
+    if (year != todayY) return year > todayY;
+    if (month != todayM) return month > todayM;
+    return day > todayD;
+}
+
 static void calendar_ensure_selection(void) {
     int y, m, d;
     stats_today(&y, &m, &d);
@@ -161,6 +172,7 @@ static void create_calendar_page(HWND hwnd) {
     g_calDateLabel = make_label(hwnd, L"", 946, 182, 292, 32, g_fontTitle);
     g_calWeekdayLabel = make_label(hwnd, L"", 946, 220, 292, 22, g_fontSmall);
     g_calReportsLabel = make_label(hwnd, L"", 946, 258, 292, 44, g_fontHuge);
+    g_calNormLabel = make_label(hwnd, L"", 946, 310, 292, 20, g_fontSmall);
     make_label(hwnd, L"ПО АДМИН-ПАНЕЛИ", 946, 338, 292, 18, g_fontCaption);
     g_calDayEdit = make_edit(hwnd, IDC_CAL_DAY_VALUE, 946, 364, 140, 34, 0);
     make_button(hwnd, L"Применить", IDC_CAL_APPLY, 1100, 364, 138, 34);
@@ -251,6 +263,29 @@ static void refresh_calendar_controls(void) {
     if (g_calVacation) {
         SendMessageW(g_calVacation, BM_SETCHECK,
             day.vacation ? BST_CHECKED : BST_UNCHECKED, 0);
+    }
+    if (g_calNormLabel) {
+        int norm = stats_report_norm(g_calYear, g_calMonth, g_calDay,
+            g_config.report_norm_weekday, g_config.report_norm_weekend);
+        int future = calendar_date_is_future(g_calYear, g_calMonth, g_calDay);
+        int reports = stats_day_reports(&day);
+        g_calNormStatus = 0;
+        if (day.vacation) {
+            SetWindowTextW(g_calNormLabel, L"Норма не применяется в отпуске");
+        } else if (norm <= 0) {
+            SetWindowTextW(g_calNormLabel, L"Норма не задана · подсветка выключена");
+        } else if (future) {
+            _snwprintf(text, 192, L"Норма: %d · день ещё не наступил", norm);
+            SetWindowTextW(g_calNormLabel, text);
+        } else if (stats_norm_met(&day, norm)) {
+            g_calNormStatus = 1;
+            _snwprintf(text, 192, L"Норма: %d · выполнена", norm);
+            SetWindowTextW(g_calNormLabel, text);
+        } else {
+            g_calNormStatus = -1;
+            _snwprintf(text, 192, L"Норма: %d · осталось %d", norm, norm - reports);
+            SetWindowTextW(g_calNormLabel, text);
+        }
     }
 }
 
@@ -474,8 +509,8 @@ static void paint_calendar_page(HDC dc) {
         int x = 42 + (cell % 7) * 120;
         int y = 232 + (cell / 7) * 72;
         StatsDay item;
-        int selected, today, weekend;
-        COLORREF fill = COL_FIELD, border = COL_BORDER;
+        int selected, today, weekend, future, norm, normState;
+        COLORREF fill = COL_FIELD, border = COL_BORDER, dayColor;
         if (day < 1 || day > days) {
             fill_round(dc, x, y, x + 116, y + 68, 10, COL_CARD, COL_CARD);
             continue;
@@ -485,31 +520,66 @@ static void paint_calendar_page(HDC dc) {
             && g_calDay == day;
         today = todayY == g_calVisibleYear && todayM == g_calVisibleMonth && todayD == day;
         weekend = cell % 7 >= 5;
+        future = calendar_date_is_future(g_calVisibleYear, g_calVisibleMonth, day);
+        norm = stats_report_norm(g_calVisibleYear, g_calVisibleMonth, day,
+            g_config.report_norm_weekday, g_config.report_norm_weekend);
+        normState = 0;
         if (item.vacation) {
             fill = COL_VACATION_BG;
             border = COL_VACATION_BORDER;
+        } else if (!future && norm > 0) {
+            if (stats_norm_met(&item, norm)) {
+                fill = COL_NORM_OK_BG;
+                border = COL_NORM_OK_BORDER;
+                normState = 1;
+            } else {
+                fill = COL_NORM_BAD_BG;
+                border = COL_NORM_BAD_BORDER;
+                normState = -1;
+            }
         }
         if (today) {
-            fill = COL_FIELD_ALT;
+            if (!item.vacation && !normState) fill = COL_FIELD_ALT;
             border = COL_ACCENT_HOT;
         }
         if (selected) {
-            fill = item.vacation ? COL_VACATION_SELECTED : COL_ACCENT_DIM;
+            if (item.vacation) fill = COL_VACATION_SELECTED;
+            else if (!normState) fill = COL_ACCENT_DIM;
             border = COL_ACCENT_HOT;
         }
+        if (normState > 0) dayColor = COL_NORM_OK_TEXT;
+        else if (normState < 0) dayColor = COL_NORM_BAD_TEXT;
+        else if (today || selected || weekend) dayColor = COL_ACCENT_HOT;
+        else dayColor = COL_TEXT;
         fill_round(dc, x, y, x + 116, y + 68, 10, fill, border);
         _snwprintf(text, 96, L"%d", day);
         draw_text(dc, text, x + 10, y + 7, x + 54, y + 30, g_fontBold,
-            today || selected ? COL_ACCENT_HOT : (weekend ? COL_ACCENT_HOT : COL_TEXT),
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            dayColor, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         if (item.manual_set && !item.vacation) {
-            fill_round(dc, x + 96, y + 12, x + 104, y + 20, 4,
-                COL_ACCENT_HOT, COL_ACCENT_HOT);
+            COLORREF dot = normState < 0 ? COL_TEXT : COL_ACCENT_HOT;
+            fill_round(dc, x + 96, y + 12, x + 104, y + 20, 4, dot, dot);
         }
         if (item.vacation) {
             draw_text(dc, L"ОТПУСК", x + 10, y + 36, x + 106, y + 58,
                 g_fontCaption, COL_VACATION_TEXT,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        } else if (normState > 0) {
+            _snwprintf(text, 96, L"%d · норма", stats_day_reports(&item));
+            draw_text(dc, text, x + 10, y + 36, x + 106, y + 58,
+                g_fontCaption, COL_NORM_OK_TEXT,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        } else if (normState < 0) {
+            _snwprintf(text, 96, L"%d из %d", stats_day_reports(&item), norm);
+            draw_text(dc, text, x + 10, y + 36, x + 106, y + 58,
+                g_fontCaption, COL_NORM_BAD_TEXT,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        } else if (future) {
+            if (norm > 0) {
+                _snwprintf(text, 96, L"норма %d", norm);
+                draw_text(dc, text, x + 10, y + 36, x + 106, y + 58,
+                    g_fontCaption, COL_MUTED,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            }
         } else {
             _snwprintf(text, 96, L"%d %ls", stats_day_reports(&item),
                 stats_reports_word(stats_day_reports(&item)));
@@ -518,11 +588,17 @@ static void paint_calendar_page(HDC dc) {
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         }
     }
-    fill_round(dc, 44, 680, 52, 688, 4, COL_ACCENT_HOT, COL_ACCENT_HOT);
-    draw_text(dc, L"сверка с админ-панелью", 60, 672, 300, 698,
+    fill_round(dc, 44, 680, 52, 688, 4, COL_NORM_OK_BORDER, COL_NORM_OK_BORDER);
+    draw_text(dc, L"норма", 60, 672, 142, 698,
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    fill_round(dc, 314, 680, 322, 688, 4, COL_VACATION_BORDER, COL_VACATION_BORDER);
-    draw_text(dc, L"отпуск", 330, 672, 450, 698,
+    fill_round(dc, 152, 680, 160, 688, 4, COL_NORM_BAD_BORDER, COL_NORM_BAD_BORDER);
+    draw_text(dc, L"без нормы", 168, 672, 286, 698,
+        g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    fill_round(dc, 298, 680, 306, 688, 4, COL_VACATION_BORDER, COL_VACATION_BORDER);
+    draw_text(dc, L"отпуск", 322, 672, 402, 698,
+        g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    fill_round(dc, 414, 680, 422, 688, 4, COL_ACCENT_HOT, COL_ACCENT_HOT);
+    draw_text(dc, L"сверка", 430, 672, 522, 698,
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     draw_text(dc, L"Клик по дню — изменить значение", 548, 672, 884, 698,
         g_fontSmall, COL_MUTED, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);

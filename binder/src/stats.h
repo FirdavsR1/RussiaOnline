@@ -32,6 +32,8 @@ int stats_valid_date(int year, int month, int day);
 
 int stats_get_day(int year, int month, int day, StatsDay *out);
 int stats_day_reports(const StatsDay *day);
+int stats_report_norm(int year, int month, int day, int weekday_norm, int weekend_norm);
+int stats_norm_met(const StatsDay *day, int norm);
 int stats_day_counted_reports(const StatsDay *day);
 int stats_set_manual(int year, int month, int day, int reports, int vacation);
 int stats_clear_manual(int year, int month, int day);

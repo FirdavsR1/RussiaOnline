@@ -105,6 +105,8 @@ void config_free(void) {
     g_config.start_minimized = 0;
     g_config.notifications = 1;
     g_config.theme = APP_THEME_DARK;
+    g_config.report_norm_weekday = 90;
+    g_config.report_norm_weekend = 120;
 }
 
 static void add_category_raw(const char *name) {
@@ -226,13 +228,15 @@ void config_defaults(void) {
     g_config.start_minimized = 0;
     g_config.notifications = 1;
     g_config.theme = APP_THEME_DARK;
+    g_config.report_norm_weekday = 90;
+    g_config.report_norm_weekend = 120;
     scanner_defaults();
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
     g_config.report.show_hints = 1;
     g_config.report.auto_send = 0;
     g_config.report.mode = REPORT_MODE_MECH;
-    g_config.config_version = 14;
+    g_config.config_version = 15;
     g_config.statics = (StaticVariable *)xrealloc(g_config.statics, sizeof(StaticVariable));
     memset(g_config.statics, 0, sizeof(StaticVariable));
     g_config.statics[0].name = xstrdup("Мой Static ID");
@@ -461,6 +465,8 @@ int config_load(void) {
     g_config.start_minimized = 0;
     g_config.notifications = 1;
     g_config.theme = APP_THEME_DARK;
+    g_config.report_norm_weekday = 90;
+    g_config.report_norm_weekend = 120;
     {
         cJSON *app = cJSON_GetObjectItemCaseSensitive(root, "app");
         if (cJSON_IsObject(app)) {
@@ -469,6 +475,12 @@ int config_load(void) {
             g_config.notifications = json_int(app, "notifications", 1);
             g_config.theme = json_int(app, "theme", APP_THEME_DARK);
             if (g_config.theme != APP_THEME_LIGHT) g_config.theme = APP_THEME_DARK;
+            g_config.report_norm_weekday = json_int(app, "reportNormWeekday", 90);
+            g_config.report_norm_weekend = json_int(app, "reportNormWeekend", 120);
+            if (g_config.report_norm_weekday < 0) g_config.report_norm_weekday = 0;
+            if (g_config.report_norm_weekday > 999999) g_config.report_norm_weekday = 999999;
+            if (g_config.report_norm_weekend < 0) g_config.report_norm_weekend = 0;
+            if (g_config.report_norm_weekend > 999999) g_config.report_norm_weekend = 999999;
         }
     }
     g_config.config_version = json_int(root, "version", 1);
@@ -793,6 +805,11 @@ int config_load(void) {
         g_config.config_version = 14;
         config_save();
     }
+    if (g_config.config_version < 15) {
+        /* В 4.6.0 появились отдельные нормы для будней и выходных. */
+        g_config.config_version = 15;
+        config_save();
+    }
     cJSON_Delete(root);
     return 1;
 }
@@ -814,6 +831,8 @@ int config_save(void) {
         cJSON_AddBoolToObject(app, "startMinimized", g_config.start_minimized);
         cJSON_AddBoolToObject(app, "notifications", g_config.notifications);
         cJSON_AddNumberToObject(app, "theme", g_config.theme);
+        cJSON_AddNumberToObject(app, "reportNormWeekday", g_config.report_norm_weekday);
+        cJSON_AddNumberToObject(app, "reportNormWeekend", g_config.report_norm_weekend);
         cJSON_AddItemToObject(root, "app", app);
     }
     {

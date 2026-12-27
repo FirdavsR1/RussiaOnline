@@ -137,6 +137,18 @@ int stats_day_counted_reports(const StatsDay *day) {
     return stats_day_reports(day);
 }
 
+int stats_report_norm(int year, int month, int day, int weekday_norm, int weekend_norm) {
+    int norm = stats_day_of_week(year, month, day) >= 5 ? weekend_norm : weekday_norm;
+    if (norm < 0) return 0;
+    if (norm > 999999) return 999999;
+    return norm;
+}
+
+int stats_norm_met(const StatsDay *day, int norm) {
+    if (!day || day->vacation || norm <= 0) return 0;
+    return stats_day_reports(day) >= norm;
+}
+
 static int stats_json_int(cJSON *obj, const char *key, int fallback) {
     cJSON *v = cJSON_GetObjectItemCaseSensitive(obj, key);
     if (cJSON_IsNumber(v)) return v->valueint;

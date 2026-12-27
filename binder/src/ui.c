@@ -43,6 +43,12 @@
 #define COL_VACATION_BORDER (IS_LIGHT_THEME() ? RGB(145, 193, 215) : RGB(50, 89, 111))
 #define COL_VACATION_TEXT (IS_LIGHT_THEME() ? RGB(35, 105, 140) : RGB(133, 196, 229))
 #define COL_VACATION_SELECTED (IS_LIGHT_THEME() ? RGB(218, 237, 246) : RGB(33, 49, 58))
+#define COL_NORM_OK_BG (IS_LIGHT_THEME() ? RGB(226, 246, 232) : RGB(20, 45, 30))
+#define COL_NORM_OK_BORDER (IS_LIGHT_THEME() ? RGB(105, 177, 122) : RGB(49, 112, 69))
+#define COL_NORM_OK_TEXT (IS_LIGHT_THEME() ? RGB(25, 122, 58) : RGB(109, 220, 143))
+#define COL_NORM_BAD_BG (IS_LIGHT_THEME() ? RGB(255, 232, 233) : RGB(52, 25, 28))
+#define COL_NORM_BAD_BORDER (IS_LIGHT_THEME() ? RGB(220, 128, 133) : RGB(121, 51, 58))
+#define COL_NORM_BAD_TEXT (IS_LIGHT_THEME() ? RGB(184, 39, 47) : RGB(255, 137, 143))
 
 typedef struct {
     HWND hwnd;
@@ -130,6 +136,8 @@ static HWND g_uiAnimations;
 static HWND g_startMinimized;
 static HWND g_notifications;
 static HWND g_theme;
+static HWND g_normWeekday;
+static HWND g_normWeekend;
 static HWND g_reportOpacity;
 static HWND g_reportScale;
 static HWND g_reportHints;
@@ -903,6 +911,8 @@ static void load_settings_controls(void) {
         g_config.start_minimized ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_notifications) SendMessageW(g_notifications, BM_SETCHECK,
         g_config.notifications ? BST_CHECKED : BST_UNCHECKED, 0);
+    set_edit_integer(g_normWeekday, g_config.report_norm_weekday);
+    set_edit_integer(g_normWeekend, g_config.report_norm_weekend);
     g_refreshing = 0;
     g_scannerDirty = 0;
     g_appearanceDirty = 0;
@@ -2376,7 +2386,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         paint_header(dc, L"Настройки", L"Прозрачность панели, темы и главные параметры Binder");
         paint_card(dc, 26, 146, 626, 406, L"ГОРЯЧИЕ КЛАВИШИ И ПАНЕЛЬ");
         paint_card(dc, 642, 146, 1254, 406, L"ВНЕШНИЙ ВИД");
-        paint_card(dc, 26, 422, 626, 724, L"ПРИЛОЖЕНИЕ");
+        paint_card(dc, 26, 422, 626, 724, L"ПРИЛОЖЕНИЕ · НОРМА РЕПОРТОВ");
         paint_card(dc, 642, 422, 1254, 724, L"ДАННЫЕ");
 
         draw_text(dc, L"КЛАВИША ОТКРЫТИЯ ПАНЕЛИ", 46, 182, 560, 200,
@@ -2398,10 +2408,12 @@ static void paint_ui(HWND hwnd, HDC dc) {
             658, 370, 1238, 398, g_fontSmall, COL_MUTED,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-        draw_text(dc, L"Изменения применяются общей кнопкой «Сохранить» в шапке.",
-            46, 612, 606, 642, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
-        draw_text(dc, L"Тема переключается сразу и сохраняется в config.json.",
-            46, 656, 606, 686, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        draw_text(dc, L"НОРМА · БУДНИ", 46, 606, 306, 624,
+            g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"НОРМА · ВЫХОДНЫЕ", 330, 606, 606, 624,
+            g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"Будни — пн–пт, выходные — сб–вс. Зелёный: норма выполнена, красный: нет. 0 — без подсветки.",
+            46, 674, 606, 710, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         {
             wchar_t path[MAX_PATH];
             config_path(path, MAX_PATH);
@@ -2576,6 +2588,7 @@ static int save_settings_page(void) {
     int old_mode = g_config.report.mode;
     int selected_theme = g_theme
         ? (int)SendMessageW(g_theme, CB_GETCURSEL, 0, 0) : -1;
+    int wasRefreshing;
     char *hotkey = get_text_utf8(g_toggleHotkey);
     char normalized[128];
     wchar_t conflict[512];
@@ -2617,6 +2630,19 @@ static int save_settings_page(void) {
         SendMessageW(g_startMinimized, BM_GETCHECK, 0, 0) == BST_CHECKED;
     if (g_notifications) g_config.notifications =
         SendMessageW(g_notifications, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    if (g_normWeekday) {
+        g_config.report_norm_weekday = read_int_control(g_normWeekday,
+            g_config.report_norm_weekday, 0, 999999);
+    }
+    if (g_normWeekend) {
+        g_config.report_norm_weekend = read_int_control(g_normWeekend,
+            g_config.report_norm_weekend, 0, 999999);
+    }
+    wasRefreshing = g_refreshing;
+    g_refreshing = 1;
+    set_edit_integer(g_normWeekday, g_config.report_norm_weekday);
+    set_edit_integer(g_normWeekend, g_config.report_norm_weekend);
+    g_refreshing = wasRefreshing;
     save_appearance_controls();
     set_text_utf8(g_toggleHotkey, normalized);
     config_save();
@@ -2661,6 +2687,8 @@ static void create_settings_page(HWND hwnd) {
         IDC_START_MINIMIZED, 46, 516, 420, 22);
     g_notifications = make_check(hwnd, L"Показывать уведомления Windows",
         IDC_NOTIFICATIONS, 46, 558, 420, 22);
+    g_normWeekday = make_edit(hwnd, IDC_NORM_WEEKDAY, 46, 630, 260, 30, 0);
+    g_normWeekend = make_edit(hwnd, IDC_NORM_WEEKEND, 330, 630, 274, 30, 0);
 
     make_button(hwnd, L"Сбросить всё", IDC_RESET_CONFIG, 658, 642, 270, 34);
 }
@@ -2762,6 +2790,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             SetBkColor(dc, on_top ? COL_SIDEBAR : (on_base ? COL_BG : COL_CARD));
             if (ctl == g_gameStatus) SetTextColor(dc, input_is_game_active() ? COL_OK : COL_MUTED);
             else if (ctl == g_scanValue) SetTextColor(dc, COL_ACCENT_HOT);
+            else if (ctl == g_calNormLabel) SetTextColor(dc,
+                g_calNormStatus > 0 ? COL_NORM_OK_TEXT :
+                (g_calNormStatus < 0 ? COL_NORM_BAD_TEXT : COL_MUTED));
             else if (font == g_fontSmall || font == g_fontCaption) SetTextColor(dc, COL_MUTED);
             else SetTextColor(dc, COL_TEXT);
             return (LRESULT)(on_top ? g_topBrush : (on_base ? g_bgBrush : g_cardBrush));
@@ -2819,6 +2850,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 else if (ctl == g_toggleHotkey || ctl == g_restoreClip ||
                     ctl == g_reportModeCombo || ctl == g_uiAnimations ||
                     ctl == g_startMinimized || ctl == g_notifications ||
+                    ctl == g_normWeekday || ctl == g_normWeekend ||
                     ctl == g_theme)
                     g_settingsDirty = 1;
             }

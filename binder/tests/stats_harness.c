@@ -22,6 +22,26 @@ static int run_checks(void) {
     assert(stats_day_of_week(2026, 12, 27) == 6); /* Sunday */
     assert(stats_day_of_week(2026, 12, 21) == 0); /* Monday */
 
+    /* Report norms follow the date: Monday-Friday and Saturday-Sunday. */
+    assert(stats_report_norm(2026, 12, 21, 90, 120) == 90);
+    assert(stats_report_norm(2026, 12, 25, 90, 120) == 90);
+    assert(stats_report_norm(2026, 12, 26, 90, 120) == 120);
+    assert(stats_report_norm(2026, 12, 27, 90, 120) == 120);
+    assert(stats_report_norm(2026, 12, 21, -5, 120) == 0);
+    assert(stats_report_norm(2026, 12, 26, 90, 2000000) == 999999);
+    memset(&day, 0, sizeof(day));
+    day.auto_reports = 89;
+    assert(!stats_norm_met(&day, 90));
+    day.auto_reports = 90;
+    assert(stats_norm_met(&day, 90));
+    day.auto_reports = 119;
+    assert(!stats_norm_met(&day, 120));
+    day.auto_reports = 120;
+    assert(stats_norm_met(&day, 120));
+    assert(!stats_norm_met(&day, 0));
+    day.vacation = 1;
+    assert(!stats_norm_met(&day, 120));
+
     stats_init();
     assert(!stats_get_day(2026, 12, 27, &day));
     assert(stats_record_report_click());
