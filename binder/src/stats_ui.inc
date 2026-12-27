@@ -486,15 +486,15 @@ static void paint_calendar_page(HDC dc) {
         today = todayY == g_calVisibleYear && todayM == g_calVisibleMonth && todayD == day;
         weekend = cell % 7 >= 5;
         if (item.vacation) {
-            fill = RGB(23, 37, 46);
-            border = RGB(50, 89, 111);
+            fill = COL_VACATION_BG;
+            border = COL_VACATION_BORDER;
         }
         if (today) {
             fill = COL_FIELD_ALT;
             border = COL_ACCENT_HOT;
         }
         if (selected) {
-            fill = item.vacation ? RGB(33, 49, 58) : COL_ACCENT_DIM;
+            fill = item.vacation ? COL_VACATION_SELECTED : COL_ACCENT_DIM;
             border = COL_ACCENT_HOT;
         }
         fill_round(dc, x, y, x + 116, y + 68, 10, fill, border);
@@ -508,7 +508,7 @@ static void paint_calendar_page(HDC dc) {
         }
         if (item.vacation) {
             draw_text(dc, L"ОТПУСК", x + 10, y + 36, x + 106, y + 58,
-                g_fontCaption, RGB(133, 196, 229),
+                g_fontCaption, COL_VACATION_TEXT,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         } else {
             _snwprintf(text, 96, L"%d %ls", stats_day_reports(&item),
@@ -521,7 +521,7 @@ static void paint_calendar_page(HDC dc) {
     fill_round(dc, 44, 680, 52, 688, 4, COL_ACCENT_HOT, COL_ACCENT_HOT);
     draw_text(dc, L"сверка с админ-панелью", 60, 672, 300, 698,
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    fill_round(dc, 314, 680, 322, 688, 4, RGB(50, 89, 111), RGB(50, 89, 111));
+    fill_round(dc, 314, 680, 322, 688, 4, COL_VACATION_BORDER, COL_VACATION_BORDER);
     draw_text(dc, L"отпуск", 330, 672, 450, 698,
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     draw_text(dc, L"Клик по дню — изменить значение", 548, 672, 884, 698,

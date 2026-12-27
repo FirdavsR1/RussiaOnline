@@ -12,21 +12,37 @@
 
 /* Sinset-inspired neutral graphite theme. Russia Online keeps its own red
    accent, while spacing, hierarchy and quiet surfaces follow the reference. */
-#define COL_BG          RGB(19, 19, 19)
-#define COL_SIDEBAR     RGB(19, 19, 19)
-#define COL_CARD        RGB(23, 23, 23)
-#define COL_CARD_ALT    RGB(26, 26, 26)
-#define COL_FIELD       RGB(20, 20, 20)
-#define COL_FIELD_ALT   RGB(24, 24, 24)
-#define COL_BORDER      RGB(38, 38, 38)
-#define COL_BORDER_HOT  RGB(58, 58, 58)
-#define COL_TEXT        RGB(248, 248, 248)
-#define COL_MUTED       RGB(148, 148, 148)
-#define COL_ACCENT      RGB(234, 64, 61)
-#define COL_ACCENT_HOT  RGB(255, 106, 99)
-#define COL_ACCENT_DIM  RGB(62, 28, 27)
-#define COL_OK          RGB(69, 205, 99)
-#define COL_WARN        RGB(255, 106, 99)
+/* Theme-aware palette. g_config.theme is loaded before the window is
+   created, so the same paint code serves both dark and light modes. */
+#define IS_LIGHT_THEME() (g_config.theme == APP_THEME_LIGHT)
+#define COL_BG          (IS_LIGHT_THEME() ? RGB(242, 244, 247) : RGB(19, 19, 19))
+#define COL_SIDEBAR     (IS_LIGHT_THEME() ? RGB(255, 255, 255) : RGB(19, 19, 19))
+#define COL_CARD        (IS_LIGHT_THEME() ? RGB(255, 255, 255) : RGB(23, 23, 23))
+#define COL_CARD_ALT    (IS_LIGHT_THEME() ? RGB(247, 248, 250) : RGB(26, 26, 26))
+#define COL_FIELD       (IS_LIGHT_THEME() ? RGB(248, 249, 251) : RGB(20, 20, 20))
+#define COL_FIELD_ALT   (IS_LIGHT_THEME() ? RGB(255, 255, 255) : RGB(24, 24, 24))
+#define COL_BORDER      (IS_LIGHT_THEME() ? RGB(222, 225, 230) : RGB(38, 38, 38))
+#define COL_BORDER_HOT  (IS_LIGHT_THEME() ? RGB(188, 193, 201) : RGB(58, 58, 58))
+#define COL_TEXT        (IS_LIGHT_THEME() ? RGB(28, 30, 34) : RGB(248, 248, 248))
+#define COL_MUTED       (IS_LIGHT_THEME() ? RGB(102, 108, 118) : RGB(148, 148, 148))
+#define COL_ACCENT      (IS_LIGHT_THEME() ? RGB(224, 55, 58) : RGB(234, 64, 61))
+#define COL_ACCENT_HOT  (IS_LIGHT_THEME() ? RGB(199, 40, 46) : RGB(255, 106, 99))
+#define COL_ACCENT_DIM  (IS_LIGHT_THEME() ? RGB(255, 229, 230) : RGB(62, 28, 27))
+#define COL_OK          (IS_LIGHT_THEME() ? RGB(30, 145, 65) : RGB(69, 205, 99))
+#define COL_WARN        (IS_LIGHT_THEME() ? RGB(205, 43, 48) : RGB(255, 106, 99))
+#define COL_SELECTED_TEXT    (IS_LIGHT_THEME() ? RGB(126, 25, 32) : RGB(255, 231, 234))
+#define COL_SELECTED_SUBTEXT (IS_LIGHT_THEME() ? RGB(157, 55, 62) : RGB(245, 172, 182))
+#define COL_NAV_HOVER   (IS_LIGHT_THEME() ? RGB(238, 240, 243) : RGB(29, 29, 29))
+#define COL_BUTTON_HOVER (IS_LIGHT_THEME() ? RGB(238, 240, 243) : RGB(38, 38, 38))
+#define COL_BUTTON_PRESSED (IS_LIGHT_THEME() ? RGB(228, 231, 235) : RGB(34, 34, 34))
+#define COL_DANGER_TEXT (IS_LIGHT_THEME() ? RGB(198, 40, 45) : RGB(255, 133, 130))
+#define COL_DISABLED_BG (IS_LIGHT_THEME() ? RGB(237, 238, 240) : RGB(25, 25, 25))
+#define COL_DISABLED_BORDER (IS_LIGHT_THEME() ? RGB(224, 225, 228) : RGB(34, 34, 34))
+#define COL_DISABLED_TEXT (IS_LIGHT_THEME() ? RGB(155, 158, 164) : RGB(82, 82, 82))
+#define COL_VACATION_BG (IS_LIGHT_THEME() ? RGB(230, 243, 249) : RGB(23, 37, 46))
+#define COL_VACATION_BORDER (IS_LIGHT_THEME() ? RGB(145, 193, 215) : RGB(50, 89, 111))
+#define COL_VACATION_TEXT (IS_LIGHT_THEME() ? RGB(35, 105, 140) : RGB(133, 196, 229))
+#define COL_VACATION_SELECTED (IS_LIGHT_THEME() ? RGB(218, 237, 246) : RGB(33, 49, 58))
 
 typedef struct {
     HWND hwnd;
@@ -113,9 +129,11 @@ static HWND g_staticVar;
 static HWND g_uiAnimations;
 static HWND g_startMinimized;
 static HWND g_notifications;
+static HWND g_theme;
 static HWND g_reportOpacity;
 static HWND g_reportScale;
 static HWND g_reportHints;
+static HWND g_reportAutoSend;
 static HWND g_reportOpacityAnswers;
 static HWND g_reportScaleAnswers;
 static HWND g_reportHintsAnswers;
@@ -754,18 +772,109 @@ static int save_scanner_controls(void) {
     return 1;
 }
 
+static void set_edit_integer(HWND control, int value) {
+    wchar_t b[64];
+    if (!control) return;
+    _snwprintf(b, 64, L"%d", value);
+    SetWindowTextW(control, b);
+}
+
+/* The same report-panel appearance can be edited from «Ответы» and from
+   «Настройки». Keep both copies in sync so the last edited value is the one
+   saved, no matter which tab is visible when «Сохранить» is pressed. */
+static void sync_appearance_peer(HWND source) {
+    HWND target = NULL;
+    int wasRefreshing;
+    if (!source) return;
+    wasRefreshing = g_refreshing;
+    g_refreshing = 1;
+    if (source == g_reportOpacity || source == g_reportOpacityAnswers) {
+        target = source == g_reportOpacity ? g_reportOpacityAnswers : g_reportOpacity;
+        if (target) {
+            wchar_t b[64];
+            GetWindowTextW(source, b, 64);
+            SetWindowTextW(target, b);
+        }
+    } else if (source == g_reportScale || source == g_reportScaleAnswers) {
+        target = source == g_reportScale ? g_reportScaleAnswers : g_reportScale;
+        if (target) {
+            wchar_t b[64];
+            GetWindowTextW(source, b, 64);
+            SetWindowTextW(target, b);
+        }
+    } else if (source == g_reportHints || source == g_reportHintsAnswers ||
+               source == g_reportAutoSend || source == g_reportAutoSendAnswers) {
+        int checked = SendMessageW(source, BM_GETCHECK, 0, 0) == BST_CHECKED;
+        if (source == g_reportHints || source == g_reportHintsAnswers) {
+            target = source == g_reportHints ? g_reportHintsAnswers : g_reportHints;
+        } else {
+            target = source == g_reportAutoSend ? g_reportAutoSendAnswers : g_reportAutoSend;
+        }
+        if (target) SendMessageW(target, BM_SETCHECK,
+            checked ? BST_CHECKED : BST_UNCHECKED, 0);
+    }
+    g_refreshing = wasRefreshing;
+}
+
+static void apply_theme(void) {
+    HBRUSH oldBg, oldField, oldCard, oldTop;
+    if (!g_hwnd) return;
+    oldBg = g_bgBrush;
+    oldField = g_fieldBrush;
+    oldCard = g_cardBrush;
+    oldTop = g_topBrush;
+    g_bgBrush = CreateSolidBrush(COL_BG);
+    g_fieldBrush = CreateSolidBrush(COL_FIELD);
+    g_cardBrush = CreateSolidBrush(COL_CARD);
+    g_topBrush = CreateSolidBrush(COL_SIDEBAR);
+    SetClassLongPtrW(g_hwnd, GCLP_HBRBACKGROUND, (LONG_PTR)g_bgBrush);
+    if (oldBg) DeleteObject(oldBg);
+    if (oldField) DeleteObject(oldField);
+    if (oldCard) DeleteObject(oldCard);
+    if (oldTop) DeleteObject(oldTop);
+    RedrawWindow(g_hwnd, NULL, NULL,
+        RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_FRAME);
+}
+
 static int save_appearance_controls(void) {
-    g_config.report.opacity = read_int_control(g_reportOpacityAnswers, g_config.report.opacity, 140, 255);
-    g_config.report.scale = read_int_control(g_reportScaleAnswers, g_config.report.scale, 80, 140);
-    if (g_reportHintsAnswers) {
-        g_config.report.show_hints = SendMessageW(g_reportHintsAnswers, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    HWND opacity = g_reportOpacity ? g_reportOpacity : g_reportOpacityAnswers;
+    HWND scale = g_reportScale ? g_reportScale : g_reportScaleAnswers;
+    HWND hints = g_reportHints ? g_reportHints : g_reportHintsAnswers;
+    HWND autoSend = g_reportAutoSend ? g_reportAutoSend : g_reportAutoSendAnswers;
+    int wasRefreshing = g_refreshing;
+    g_config.report.opacity = read_int_control(opacity, g_config.report.opacity, 140, 255);
+    g_config.report.scale = read_int_control(scale, g_config.report.scale, 80, 140);
+    if (hints) {
+        g_config.report.show_hints = SendMessageW(hints, BM_GETCHECK, 0, 0) == BST_CHECKED;
     }
-    if (g_reportAutoSendAnswers) {
-        g_config.report.auto_send = SendMessageW(g_reportAutoSendAnswers, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    if (autoSend) {
+        g_config.report.auto_send = SendMessageW(autoSend, BM_GETCHECK, 0, 0) == BST_CHECKED;
     }
+    /* read_int_control clamps the value; show the actually stored numbers in
+       both copies of the editor instead of leaving an out-of-range value. */
+    g_refreshing = 1;
+    set_edit_integer(g_reportOpacity, g_config.report.opacity);
+    set_edit_integer(g_reportOpacityAnswers, g_config.report.opacity);
+    set_edit_integer(g_reportScale, g_config.report.scale);
+    set_edit_integer(g_reportScaleAnswers, g_config.report.scale);
+    g_refreshing = wasRefreshing;
     g_appearanceDirty = 0;
-    config_save();
     return 1;
+}
+
+static void load_appearance_controls(void) {
+    set_edit_integer(g_reportOpacity, g_config.report.opacity);
+    set_edit_integer(g_reportOpacityAnswers, g_config.report.opacity);
+    set_edit_integer(g_reportScale, g_config.report.scale);
+    set_edit_integer(g_reportScaleAnswers, g_config.report.scale);
+    if (g_reportHints) SendMessageW(g_reportHints, BM_SETCHECK,
+        g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
+    if (g_reportHintsAnswers) SendMessageW(g_reportHintsAnswers, BM_SETCHECK,
+        g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
+    if (g_reportAutoSend) SendMessageW(g_reportAutoSend, BM_SETCHECK,
+        g_config.report.auto_send ? BST_CHECKED : BST_UNCHECKED, 0);
+    if (g_reportAutoSendAnswers) SendMessageW(g_reportAutoSendAnswers, BM_SETCHECK,
+        g_config.report.auto_send ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
 static void load_settings_controls(void) {
@@ -779,16 +888,13 @@ static void load_settings_controls(void) {
         _snwprintf(b, 64, L"%d", g_config.scanner.height); SetWindowTextW(g_scanHeight, b);
         _snwprintf(b, 64, L"%d", g_config.scanner.offset_x); SetWindowTextW(g_scanOffsetX, b);
         _snwprintf(b, 64, L"%d", g_config.scanner.offset_y); SetWindowTextW(g_scanOffsetY, b);
-        if (g_reportOpacity) {
-            _snwprintf(b, 64, L"%d", g_config.report.opacity); SetWindowTextW(g_reportOpacity, b);
-        }
-        if (g_reportScale) {
-            _snwprintf(b, 64, L"%d", g_config.report.scale); SetWindowTextW(g_reportScale, b);
-        }
     }
+    load_appearance_controls();
     SendMessageW(g_scanAutoCopy, BM_SETCHECK, g_config.scanner.auto_copy ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_scanShape) SendMessageW(g_scanShape, CB_SETCURSEL,
         g_config.scanner.shape == SCAN_SHAPE_ELLIPSE ? SCAN_SHAPE_ELLIPSE : SCAN_SHAPE_RECTANGLE, 0);
+    if (g_theme) SendMessageW(g_theme, CB_SETCURSEL,
+        g_config.theme == APP_THEME_LIGHT ? 1 : 0, 0);
     if (g_reportModeCombo) SendMessageW(g_reportModeCombo, CB_SETCURSEL,
         g_config.report.mode == REPORT_MODE_AUTO ? 0 : 1, 0);
     if (g_uiAnimations) SendMessageW(g_uiAnimations, BM_SETCHECK,
@@ -797,19 +903,11 @@ static void load_settings_controls(void) {
         g_config.start_minimized ? BST_CHECKED : BST_UNCHECKED, 0);
     if (g_notifications) SendMessageW(g_notifications, BM_SETCHECK,
         g_config.notifications ? BST_CHECKED : BST_UNCHECKED, 0);
-    if (g_reportHints) SendMessageW(g_reportHints, BM_SETCHECK, g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
-    if (g_reportHintsAnswers) SendMessageW(g_reportHintsAnswers, BM_SETCHECK, g_config.report.show_hints ? BST_CHECKED : BST_UNCHECKED, 0);
-    if (g_reportAutoSendAnswers) SendMessageW(g_reportAutoSendAnswers, BM_SETCHECK,
-        g_config.report.auto_send ? BST_CHECKED : BST_UNCHECKED, 0);
-    if (g_reportOpacityAnswers) {
-        wchar_t b[64];
-        _snwprintf(b, 64, L"%d", g_config.report.opacity); SetWindowTextW(g_reportOpacityAnswers, b);
-        _snwprintf(b, 64, L"%d", g_config.report.scale); SetWindowTextW(g_reportScaleAnswers, b);
-    }
     g_refreshing = 0;
     g_scannerDirty = 0;
     g_appearanceDirty = 0;
     g_settingsDirty = 0;
+    apply_theme();
 }
 
 void ui_set_status(const wchar_t *text) {
@@ -1901,28 +1999,28 @@ static void draw_button(const DRAWITEMSTRUCT *dis) {
         border = active ? COL_BORDER : COL_SIDEBAR;
         textColor = active ? COL_TEXT : COL_MUTED;
         if (hover && !active) {
-            bg = RGB(29, 29, 29);
+            bg = COL_NAV_HOVER;
             border = bg;
             textColor = COL_TEXT;
         }
-        if (pressed) bg = RGB(34, 34, 34);
+        if (pressed) bg = COL_BUTTON_PRESSED;
     } else if (primary) {
         bg = pressed ? RGB(190, 45, 46) : (hover ? COL_ACCENT_HOT : COL_ACCENT);
         border = bg;
         textColor = RGB(255, 255, 255);
     } else if (pressed) {
-        bg = RGB(34, 34, 34);
+        bg = COL_BUTTON_PRESSED;
         border = COL_BORDER_HOT;
     } else if (hover) {
-        bg = RGB(38, 38, 38);
+        bg = COL_BUTTON_HOVER;
         border = COL_BORDER_HOT;
     }
-    if (danger && !primary) textColor = RGB(255, 133, 130);
+    if (danger && !primary) textColor = COL_DANGER_TEXT;
     if (focus && !primary && !nav) border = COL_ACCENT;
     if (disabled) {
-        bg = RGB(25, 25, 25);
-        border = RGB(34, 34, 34);
-        textColor = RGB(82, 82, 82);
+        bg = COL_DISABLED_BG;
+        border = COL_DISABLED_BORDER;
+        textColor = COL_DISABLED_TEXT;
     }
 
     brush = CreateSolidBrush(bg);
@@ -1983,7 +2081,7 @@ static void draw_listbox_item(const DRAWITEMSTRUCT *dis) {
     line2 = wcschr(text, L'\n');
     if (line2) *line2++ = 0;
     SetBkMode(dis->hDC, TRANSPARENT);
-    SetTextColor(dis->hDC, selected ? RGB(255, 231, 234) : COL_TEXT);
+    SetTextColor(dis->hDC, selected ? COL_SELECTED_TEXT : COL_TEXT);
     SelectObject(dis->hDC, g_font);
     {
         RECT first = {rc.left + sx(12), rc.top + sx(3), rc.right - sx(8), rc.top + sx(21)};
@@ -1991,7 +2089,7 @@ static void draw_listbox_item(const DRAWITEMSTRUCT *dis) {
     }
     if (line2 && *line2) {
         RECT second = {rc.left + sx(12), rc.top + sx(20), rc.right - sx(8), rc.bottom - sx(2)};
-        SetTextColor(dis->hDC, selected ? RGB(245, 172, 182) : COL_MUTED);
+        SetTextColor(dis->hDC, selected ? COL_SELECTED_SUBTEXT : COL_MUTED);
         SelectObject(dis->hDC, g_fontSmall);
         DrawTextW(dis->hDC, line2, -1, &second, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     }
@@ -2022,7 +2120,7 @@ static void draw_combo_item(const DRAWITEMSTRUCT *dis) {
     FillRect(dis->hDC, &rc, brush);
     DeleteObject(brush);
     SetBkMode(dis->hDC, TRANSPARENT);
-    SetTextColor(dis->hDC, selected ? RGB(255, 231, 234) : COL_TEXT);
+    SetTextColor(dis->hDC, selected ? COL_SELECTED_TEXT : COL_TEXT);
     SelectObject(dis->hDC, g_font);
     rc.left += sx(9);
     DrawTextW(dis->hDC, text, -1, &rc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -2275,9 +2373,9 @@ static void paint_ui(HWND hwnd, HDC dc) {
             522, 676, 1238, 704, g_fontSmall, COL_MUTED,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     } else if (g_currentPage == 4) {
-        paint_header(dc, L"Настройки", L"Главные параметры без повторения настроек других разделов");
+        paint_header(dc, L"Настройки", L"Прозрачность панели, темы и главные параметры Binder");
         paint_card(dc, 26, 146, 626, 406, L"ГОРЯЧИЕ КЛАВИШИ И ПАНЕЛЬ");
-        paint_card(dc, 642, 146, 1254, 406, L"ФАЙЛ НАСТРОЕК");
+        paint_card(dc, 642, 146, 1254, 406, L"ВНЕШНИЙ ВИД");
         paint_card(dc, 26, 422, 626, 724, L"ПРИЛОЖЕНИЕ");
         paint_card(dc, 642, 422, 1254, 724, L"ДАННЫЕ");
 
@@ -2289,22 +2387,37 @@ static void paint_ui(HWND hwnd, HDC dc) {
             ? report_watcher_status() : L"MECH: 4 — открыть / закрыть, Esc — закрыть.",
             326, 306, 606, 372, g_fontSmall, COL_MUTED,
             DT_LEFT | DT_WORDBREAK);
+
+        draw_text(dc, L"ТЕМА ИНТЕРФЕЙСА", 658, 182, 1238, 200,
+            g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"ПРОЗРАЧНОСТЬ · 140–255", 658, 258, 808, 276,
+            g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"МАСШТАБ, % · 80–140", 832, 258, 1130, 276,
+            g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        draw_text(dc, L"140 — прозрачнее, 255 — непрозрачно. Масштаб относится к панели в GTA.",
+            658, 370, 1238, 398, g_fontSmall, COL_MUTED,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+        draw_text(dc, L"Изменения применяются общей кнопкой «Сохранить» в шапке.",
+            46, 612, 606, 642, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
+        draw_text(dc, L"Тема переключается сразу и сохраняется в config.json.",
+            46, 656, 606, 686, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         {
             wchar_t path[MAX_PATH];
             config_path(path, MAX_PATH);
-            draw_text(dc, path, 658, 188, 1238, 226, g_fontSmall, COL_TEXT,
+            draw_text(dc, L"ФАЙЛ НАСТРОЕК", 658, 464, 1238, 484,
+                g_fontCaption, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            draw_text(dc, path, 658, 490, 1238, 534, g_fontSmall, COL_TEXT,
                 DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
         }
         draw_text(dc, L"Бинды, кнопки, сканер, переменные и оформление.",
-            658, 306, 1238, 332, g_fontSmall, COL_MUTED,
+            658, 542, 1238, 568, g_fontSmall, COL_MUTED,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        draw_text(dc, L"Изменения применяются общей кнопкой «Сохранить» в шапке.",
-            46, 612, 606, 642, g_fontSmall, COL_MUTED, DT_LEFT | DT_WORDBREAK);
         draw_text(dc, L"Сброс вернёт 46 биндов, 14 кнопок и настройки по умолчанию.",
-            658, 530, 1238, 560, g_fontSmall, COL_MUTED,
-            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            950, 638, 1238, 680, g_fontSmall, COL_MUTED,
+            DT_LEFT | DT_WORDBREAK);
         draw_text(dc, L"Полный выход — правый клик по значку Binder в трее.",
-            658, 590, 1238, 620, g_fontSmall, COL_MUTED,
+            658, 694, 1238, 716, g_fontSmall, COL_MUTED,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     } else if (g_currentPage == 5) {
         StatsSummary summary;
@@ -2461,6 +2574,8 @@ static void create_scan_page(HWND hwnd) {
 
 static int save_settings_page(void) {
     int old_mode = g_config.report.mode;
+    int selected_theme = g_theme
+        ? (int)SendMessageW(g_theme, CB_GETCURSEL, 0, 0) : -1;
     char *hotkey = get_text_utf8(g_toggleHotkey);
     char normalized[128];
     wchar_t conflict[512];
@@ -2478,6 +2593,13 @@ static int save_settings_page(void) {
     free(g_config.toggle_hotkey);
     g_config.toggle_hotkey = xstrdup(normalized);
     g_config.restore_clipboard = SendMessageW(g_restoreClip, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    if (selected_theme >= 0) {
+        int theme = selected_theme == 1 ? APP_THEME_LIGHT : APP_THEME_DARK;
+        if (theme != g_config.theme) {
+            g_config.theme = theme;
+            apply_theme();
+        }
+    }
     if (g_reportModeCombo) {
         g_config.report.mode = SendMessageW(g_reportModeCombo, CB_GETCURSEL, 0, 0) == 0
             ? REPORT_MODE_AUTO : REPORT_MODE_MECH;
@@ -2495,6 +2617,7 @@ static int save_settings_page(void) {
         SendMessageW(g_startMinimized, BM_GETCHECK, 0, 0) == BST_CHECKED;
     if (g_notifications) g_config.notifications =
         SendMessageW(g_notifications, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    save_appearance_controls();
     set_text_utf8(g_toggleHotkey, normalized);
     config_save();
     input_register_hotkeys();
@@ -2516,9 +2639,21 @@ static void create_settings_page(HWND hwnd) {
     SendMessageW(g_reportModeCombo, CB_ADDSTRING, 0, (LPARAM)L"MECH · вручную");
     SendMessageW(g_reportModeCombo, CB_SETCURSEL, 1, 0);
 
-    make_button(hwnd, L"Экспорт", IDC_EXPORT, 658, 250, 180, 32);
-    make_button(hwnd, L"Импорт", IDC_IMPORT, 850, 250, 180, 32);
-    make_button(hwnd, L"Папка настроек", IDC_OPEN_CONFIG, 1042, 250, 196, 32);
+    g_theme = make_combo(hwnd, IDC_THEME, 658, 206, 260, 120);
+    SendMessageW(g_theme, CB_ADDSTRING, 0, (LPARAM)L"Тёмная тема");
+    SendMessageW(g_theme, CB_ADDSTRING, 0, (LPARAM)L"Светлая тема");
+    SendMessageW(g_theme, CB_SETCURSEL,
+        g_config.theme == APP_THEME_LIGHT ? 1 : 0, 0);
+    g_reportOpacity = make_edit(hwnd, IDC_SETTINGS_OPACITY, 658, 282, 150, 30, 0);
+    g_reportScale = make_edit(hwnd, IDC_SETTINGS_SCALE, 832, 282, 150, 30, 0);
+    g_reportHints = make_check(hwnd, L"Подсказки на кнопках",
+        IDC_SETTINGS_HINTS, 658, 334, 260, 22);
+    g_reportAutoSend = make_check(hwnd, L"Автоотправка · Enter после вставки",
+        IDC_SETTINGS_AUTOSEND, 934, 334, 304, 22);
+
+    make_button(hwnd, L"Экспорт", IDC_EXPORT, 658, 582, 180, 32);
+    make_button(hwnd, L"Импорт", IDC_IMPORT, 850, 582, 180, 32);
+    make_button(hwnd, L"Папка настроек", IDC_OPEN_CONFIG, 1042, 582, 196, 32);
 
     g_uiAnimations = make_check(hwnd, L"Плавные переходы интерфейса",
         IDC_UI_ANIMATIONS, 46, 474, 420, 22);
@@ -2527,7 +2662,7 @@ static void create_settings_page(HWND hwnd) {
     g_notifications = make_check(hwnd, L"Показывать уведомления Windows",
         IDC_NOTIFICATIONS, 46, 558, 420, 22);
 
-    make_button(hwnd, L"Сбросить всё", IDC_RESET_CONFIG, 658, 474, 270, 34);
+    make_button(hwnd, L"Сбросить всё", IDC_RESET_CONFIG, 658, 642, 270, 34);
 }
 
 static void create_permanent_controls(HWND hwnd) {
@@ -2671,13 +2806,34 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     ctl == g_scanHeight || ctl == g_scanOffsetX ||
                     ctl == g_scanOffsetY || ctl == g_scanAutoCopy ||
                     ctl == g_scanShape) g_scannerDirty = 1;
-                else if (ctl == g_reportOpacityAnswers || ctl == g_reportScaleAnswers ||
-                    ctl == g_reportHintsAnswers || ctl == g_reportAutoSendAnswers)
+                else if (ctl == g_reportOpacity || ctl == g_reportOpacityAnswers ||
+                    ctl == g_reportScale || ctl == g_reportScaleAnswers ||
+                    ctl == g_reportHints || ctl == g_reportHintsAnswers ||
+                    ctl == g_reportAutoSend || ctl == g_reportAutoSendAnswers) {
+                    sync_appearance_peer(ctl);
                     g_appearanceDirty = 1;
+                    if (ctl == g_reportOpacity || ctl == g_reportScale ||
+                        ctl == g_reportHints || ctl == g_reportAutoSend)
+                        g_settingsDirty = 1;
+                }
                 else if (ctl == g_toggleHotkey || ctl == g_restoreClip ||
                     ctl == g_reportModeCombo || ctl == g_uiAnimations ||
-                    ctl == g_startMinimized || ctl == g_notifications)
+                    ctl == g_startMinimized || ctl == g_notifications ||
+                    ctl == g_theme)
                     g_settingsDirty = 1;
+            }
+            if (id == IDC_THEME && code == CBN_SELCHANGE && !g_refreshing) {
+                int theme = SendMessageW(g_theme, CB_GETCURSEL, 0, 0) == 1
+                    ? APP_THEME_LIGHT : APP_THEME_DARK;
+                if (theme != g_config.theme) {
+                    g_config.theme = theme;
+                    apply_theme();
+                    config_save();
+                    ui_set_status(theme == APP_THEME_LIGHT
+                        ? L"Включена светлая тема."
+                        : L"Включена тёмная тема.");
+                }
+                return 0;
             }
             if (is_nav_button(id)) {
                 switch_page(nav_page_for(id));
@@ -2823,7 +2979,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 }
                 case IDC_SAVE_APPEARANCE:
                     save_appearance_controls();
+                    config_save();
                     ui_refresh_binds();
+                    ui_set_status(L"Оформление панели сохранено.");
                     return 0;
                 case IDC_SCAN_COPY:
                     ui_set_status(scanner_copy_last_id() ? L"Static ID скопирован." : L"Static ID ещё не захвачен.");
@@ -2877,6 +3035,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                     return 0;
                 case IDC_TEST_REPORT: show_report_preview(); return 0;
                 case IDC_REPORT_AUTOSEND:
+                case IDC_SETTINGS_AUTOSEND:
                     if (code == BN_CLICKED) {
                         g_config.report.auto_send =
                             SendMessageW((HWND)lParam, BM_GETCHECK, 0, 0) == BST_CHECKED;

@@ -104,6 +104,7 @@ void config_free(void) {
     g_config.ui_animations = 1;
     g_config.start_minimized = 0;
     g_config.notifications = 1;
+    g_config.theme = APP_THEME_DARK;
 }
 
 static void add_category_raw(const char *name) {
@@ -224,6 +225,7 @@ void config_defaults(void) {
     g_config.ui_animations = 1;
     g_config.start_minimized = 0;
     g_config.notifications = 1;
+    g_config.theme = APP_THEME_DARK;
     scanner_defaults();
     g_config.report.opacity = 232;
     g_config.report.scale = 100;
@@ -458,12 +460,15 @@ int config_load(void) {
     g_config.ui_animations = 1;
     g_config.start_minimized = 0;
     g_config.notifications = 1;
+    g_config.theme = APP_THEME_DARK;
     {
         cJSON *app = cJSON_GetObjectItemCaseSensitive(root, "app");
         if (cJSON_IsObject(app)) {
             g_config.ui_animations = json_int(app, "animations", 1);
             g_config.start_minimized = json_int(app, "startMinimized", 0);
             g_config.notifications = json_int(app, "notifications", 1);
+            g_config.theme = json_int(app, "theme", APP_THEME_DARK);
+            if (g_config.theme != APP_THEME_LIGHT) g_config.theme = APP_THEME_DARK;
         }
     }
     g_config.config_version = json_int(root, "version", 1);
@@ -808,6 +813,7 @@ int config_save(void) {
         cJSON_AddBoolToObject(app, "animations", g_config.ui_animations);
         cJSON_AddBoolToObject(app, "startMinimized", g_config.start_minimized);
         cJSON_AddBoolToObject(app, "notifications", g_config.notifications);
+        cJSON_AddNumberToObject(app, "theme", g_config.theme);
         cJSON_AddItemToObject(root, "app", app);
     }
     {

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Offline checks for the Russia Online Binder 4.4.0 release.
+"""Offline checks for the Russia Online Binder 4.5.0 release.
 
 The Windows executable and GTA cannot be driven from the Linux build sandbox.
 This script therefore verifies the shipped sources and binary: the embedded
 first-run config, AUTO's OCR marker rules, MECH's action-button hit area,
-the seven-page UI, report statistics, and (optionally) a clean rebuild.
+the seven-page UI, report statistics, accessible appearance controls,
+the light/dark theme, and (optionally) a clean rebuild.
 """
 from __future__ import annotations
 
@@ -202,7 +203,7 @@ static int ClientToScreen(HWND h, POINT *p) {
 def check_ui_contract() -> int:
     ui = (BINDER / "src/ui.c").read_text(encoding="utf-8")
     app = (BINDER / "src/app.h").read_text(encoding="utf-8")
-    assert '#define APP_VERSION "4.4.0"' in app
+    assert '#define APP_VERSION "4.5.0"' in app
     for page in ("create_home_page", "create_binds_page", "create_answers_page",
                  "create_scan_page", "create_settings_page", "create_stats_page",
                  "create_calendar_page"):
@@ -214,8 +215,8 @@ def check_ui_contract() -> int:
     assert "IDC_GLOBAL_SAVE" in ui
     assert "config_reset_reference" in (BINDER / "src/config.c").read_text(encoding="utf-8")
     rc = (BINDER / "app.rc").read_text(encoding="utf-8")
-    assert "FILEVERSION 4,4,0,0" in rc
-    assert 'VALUE "FileVersion", "4.4.0' in rc
+    assert "FILEVERSION 4,5,0,0" in rc
+    assert 'VALUE "FileVersion", "4.5.0' in rc
     # Removed complexity must stay out of the five redesigned screens.
     assert "IDC_ANSWER_ZONE" not in ui
     assert "g_scanHistory = make_list" not in ui
@@ -226,6 +227,42 @@ def check_ui_contract() -> int:
     return 7
 
 
+
+
+def check_appearance_and_theme() -> int:
+    """Settings must expose the appearance controls and persist the theme.
+
+    The 4.4 UI only had overlay opacity on the answers tab; its settings page
+    declared handles but never created them. Keep the regression visible: the
+    settings tab must contain opacity, scale, hints, auto-send and a working
+    light/dark selector, with config load/save and live brush refresh.
+    """
+    ui = (BINDER / "src/ui.c").read_text(encoding="utf-8")
+    app = (BINDER / "src/app.h").read_text(encoding="utf-8")
+    config = (BINDER / "src/config.c").read_text(encoding="utf-8")
+    settings = c_function(ui, "static void create_settings_page(HWND hwnd)",
+                          "static void create_permanent_controls(HWND hwnd)")
+    checks = [
+        ("opacity in settings", "g_reportOpacity = make_edit" in settings),
+        ("scale in settings", "g_reportScale = make_edit" in settings),
+        ("hints in settings", "g_reportHints = make_check" in settings),
+        ("auto-send in settings", "g_reportAutoSend = make_check" in settings),
+        ("theme selector", "g_theme = make_combo" in settings and
+         "Тёмная тема" in settings and "Светлая тема" in settings),
+        ("theme command", "if (id == IDC_THEME && code == CBN_SELCHANGE" in ui),
+        ("live theme refresh", "static void apply_theme(void)" in ui and
+         "SetClassLongPtrW" in ui and "RDW_ALLCHILDREN" in ui),
+        ("mirrored appearance editors", "sync_appearance_peer(ctl)" in ui),
+        ("theme config load", 'g_config.theme = json_int(app, "theme"' in config),
+        ("theme config save", 'cJSON_AddNumberToObject(app, "theme", g_config.theme)' in config),
+        ("theme ids", "#define IDC_THEME 237" in app and
+         "#define IDC_SETTINGS_OPACITY 239" in app),
+        ("light and dark palettes", "#define IS_LIGHT_THEME()" in ui and
+         "RGB(242, 244, 247)" in ui and "RGB(19, 19, 19)" in ui),
+    ]
+    failed = [name for name, ok in checks if not ok]
+    assert not failed, failed
+    return len(checks)
 
 def check_ui_geometry() -> int:
     """Check native control rectangles in all five redesigned pages.
@@ -276,7 +313,7 @@ def check_ui_geometry() -> int:
 
 def check_binary() -> int:
     exe = BINDER / "RussiaOnlineBinder.exe"
-    versioned = BINDER / "RussiaOnlineBinder-4.4.0.exe"
+    versioned = BINDER / "RussiaOnlineBinder-4.5.0.exe"
     assert exe.exists() and versioned.exists()
     data = exe.read_bytes()
     assert data[:2] == b"MZ"
@@ -284,7 +321,7 @@ def check_binary() -> int:
     assert data[pe:pe + 4] == b"PE\0\0"
     assert struct.unpack_from("<H", data, pe + 4)[0] == 0x8664
     assert data == versioned.read_bytes()
-    assert "4\x00.\x004\x00.\x000\x00".encode("latin1") in data
+    assert "4\x00.\x005\x00.\x000\x00".encode("latin1") in data
     return len(data)
 
 
@@ -307,6 +344,8 @@ def main() -> int:
     print(f"PASS stats counter/calendar rules: {stats} checks")
     pages = check_ui_contract()
     print(f"PASS seven-tab UI and version contract: {pages} pages")
+    appearance = check_appearance_and_theme()
+    print(f"PASS settings appearance/theme contract: {appearance} checks")
     controls = check_ui_geometry()
     print(f"PASS native UI geometry: {controls} controls, no overlaps/out-of-bounds")
     size = check_binary()
