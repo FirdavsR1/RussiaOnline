@@ -147,7 +147,7 @@ def check_stats_rules() -> int:
         p = run([str(binary)])
         if p.returncode:
             raise AssertionError("stats rules failed:\n" + p.stdout)
-    return 32
+    return 43
 
 
 def check_mech_area() -> int:
@@ -228,8 +228,14 @@ def check_ui_contract() -> int:
     assert "stats_report_norm(g_calVisibleYear, g_calVisibleMonth, day" in stats_ui
     assert "stats_norm_met(&item, norm)" in stats_ui
     assert "COL_NORM_OK_BG" in ui and "COL_NORM_BAD_BG" in ui
+    assert "COL_VACATION_BG" in ui and "RGB(255, 246, 209)" in ui
+    assert "g_calNormStatus = 2" in stats_ui
+    assert 'L"%d · отпуск", stats_day_reports(&item)' in stats_ui
+    assert "Отпуск · жёлтый день" in stats_ui
+    assert "без дней отпуска" not in stats_ui
+    assert "не считать репорты" not in stats_ui
     assert (BINDER / "src/stats.c").exists()
-    return 10
+    return 17
 
 
 
@@ -358,7 +364,7 @@ def main() -> int:
     stats = check_stats_rules()
     print(f"PASS stats counter/calendar/norm rules: {stats} checks")
     pages = check_ui_contract()
-    print(f"PASS seven-tab UI and version contract: {pages} pages")
+    print(f"PASS seven-tab UI and version contract: {pages} checks")
     appearance = check_appearance_and_theme()
     print(f"PASS settings appearance/theme contract: {appearance} checks")
     controls = check_ui_geometry()

@@ -39,10 +39,10 @@
 #define COL_DISABLED_BG (IS_LIGHT_THEME() ? RGB(237, 238, 240) : RGB(25, 25, 25))
 #define COL_DISABLED_BORDER (IS_LIGHT_THEME() ? RGB(224, 225, 228) : RGB(34, 34, 34))
 #define COL_DISABLED_TEXT (IS_LIGHT_THEME() ? RGB(155, 158, 164) : RGB(82, 82, 82))
-#define COL_VACATION_BG (IS_LIGHT_THEME() ? RGB(230, 243, 249) : RGB(23, 37, 46))
-#define COL_VACATION_BORDER (IS_LIGHT_THEME() ? RGB(145, 193, 215) : RGB(50, 89, 111))
-#define COL_VACATION_TEXT (IS_LIGHT_THEME() ? RGB(35, 105, 140) : RGB(133, 196, 229))
-#define COL_VACATION_SELECTED (IS_LIGHT_THEME() ? RGB(218, 237, 246) : RGB(33, 49, 58))
+#define COL_VACATION_BG (IS_LIGHT_THEME() ? RGB(255, 246, 209) : RGB(57, 46, 17))
+#define COL_VACATION_BORDER (IS_LIGHT_THEME() ? RGB(218, 172, 53) : RGB(148, 111, 29))
+#define COL_VACATION_TEXT (IS_LIGHT_THEME() ? RGB(142, 96, 0) : RGB(255, 207, 84))
+#define COL_VACATION_SELECTED (IS_LIGHT_THEME() ? RGB(255, 237, 174) : RGB(73, 58, 18))
 #define COL_NORM_OK_BG (IS_LIGHT_THEME() ? RGB(226, 246, 232) : RGB(20, 45, 30))
 #define COL_NORM_OK_BORDER (IS_LIGHT_THEME() ? RGB(105, 177, 122) : RGB(49, 112, 69))
 #define COL_NORM_OK_TEXT (IS_LIGHT_THEME() ? RGB(25, 122, 58) : RGB(109, 220, 143))
@@ -2791,8 +2791,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             if (ctl == g_gameStatus) SetTextColor(dc, input_is_game_active() ? COL_OK : COL_MUTED);
             else if (ctl == g_scanValue) SetTextColor(dc, COL_ACCENT_HOT);
             else if (ctl == g_calNormLabel) SetTextColor(dc,
-                g_calNormStatus > 0 ? COL_NORM_OK_TEXT :
-                (g_calNormStatus < 0 ? COL_NORM_BAD_TEXT : COL_MUTED));
+                g_calNormStatus == 2 ? COL_VACATION_TEXT :
+                (g_calNormStatus > 0 ? COL_NORM_OK_TEXT :
+                (g_calNormStatus < 0 ? COL_NORM_BAD_TEXT : COL_MUTED)));
             else if (font == g_fontSmall || font == g_fontCaption) SetTextColor(dc, COL_MUTED);
             else SetTextColor(dc, COL_TEXT);
             return (LRESULT)(on_top ? g_topBrush : (on_base ? g_bgBrush : g_cardBrush));

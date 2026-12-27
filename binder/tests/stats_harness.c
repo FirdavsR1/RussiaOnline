@@ -40,7 +40,7 @@ static int run_checks(void) {
     assert(stats_norm_met(&day, 120));
     assert(!stats_norm_met(&day, 0));
     day.vacation = 1;
-    assert(!stats_norm_met(&day, 120));
+    assert(stats_norm_met(&day, 120));
 
     stats_init();
     assert(!stats_get_day(2026, 12, 27, &day));
@@ -65,20 +65,30 @@ static int run_checks(void) {
 
     assert(stats_set_vacation(2026, 12, 27, 1));
     stats_summary(&sum);
-    assert(sum.today_reports == 0);
+    assert(sum.today_reports == 8);
+    assert(sum.month_reports == 8);
+    assert(sum.total_reports == 8);
     assert(sum.month_vacation_days == 1);
+    assert(stats_get_day(2026, 12, 27, &day));
+    assert(stats_day_counted_reports(&day) == 8);
+    /* Нажатия в отпуске продолжают прибавляться к статистике. */
+    assert(stats_record_report_click());
+    stats_summary(&sum);
+    assert(sum.today_reports == 9 && sum.today_clicks == 5);
+    assert(stats_get_day(2026, 12, 27, &day));
+    assert(day.auto_reports == 5 && stats_day_counted_reports(&day) == 9);
     assert(stats_set_vacation(2026, 12, 27, 0));
 
     /* Past days can be filled in manually; totals include both days. */
     assert(stats_set_manual(2026, 12, 26, 15, 0));
     stats_month_totals(2026, 12, &reports, &vacations);
-    assert(reports == 23 && vacations == 0);
+    assert(reports == 24 && vacations == 0);
 
     assert(stats_clear_manual(2026, 12, 27));
     assert(stats_get_day(2026, 12, 27, &day));
-    assert(!day.manual_set && stats_day_reports(&day) == 4);
+    assert(!day.manual_set && stats_day_reports(&day) == 5);
     stats_month_totals(2026, 12, &reports, &vacations);
-    assert(reports == 19 && vacations == 0);
+    assert(reports == 20 && vacations == 0);
 
     assert(stats_recent_days(recent, 4) == 2);
     assert(strcmp(recent[0].date, "2026-12-27") == 0);
@@ -89,7 +99,7 @@ static int run_checks(void) {
     assert(stats_get_day(2026, 12, 26, &day));
     assert(day.manual_set && stats_day_reports(&day) == 15);
     assert(stats_get_day(2026, 12, 27, &day));
-    assert(!day.manual_set && day.auto_reports == 4);
+    assert(!day.manual_set && day.auto_reports == 5);
     stats_shutdown();
     return 0;
 }

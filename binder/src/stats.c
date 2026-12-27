@@ -133,7 +133,8 @@ int stats_day_reports(const StatsDay *day) {
 }
 
 int stats_day_counted_reports(const StatsDay *day) {
-    if (!day || day->vacation) return 0;
+    /* Отпуск меняет только цвет дня в календаре: сделанные в отпуске
+       репорты по-прежнему входят во все суммы статистики. */
     return stats_day_reports(day);
 }
 
@@ -145,7 +146,7 @@ int stats_report_norm(int year, int month, int day, int weekday_norm, int weeken
 }
 
 int stats_norm_met(const StatsDay *day, int norm) {
-    if (!day || day->vacation || norm <= 0) return 0;
+    if (!day || norm <= 0) return 0;
     return stats_day_reports(day) >= norm;
 }
 

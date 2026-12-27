@@ -179,11 +179,11 @@ static void create_calendar_page(HWND hwnd) {
     make_button(hwnd, L"Вернуть автоматический счёт", IDC_CAL_RESET,
         946, 412, 292, 32);
     g_calAutoLabel = make_label(hwnd, L"", 946, 458, 292, 22, g_fontSmall);
-    g_calVacation = make_check(hwnd, L"Отпуск · не считать репорты", IDC_CAL_VACATION,
+    g_calVacation = make_check(hwnd, L"Отпуск · жёлтый день", IDC_CAL_VACATION,
         946, 496, 292, 24);
     make_label(hwnd, L"Можно исправить любой прошедший день.", 946, 544, 292, 20, g_fontSmall);
     make_label(hwnd, L"После сверки новые нажатия прибавляются.", 946, 570, 292, 20, g_fontSmall);
-    make_label(hwnd, L"Отпуск остаётся в календаре, но не входит в итог.", 946, 596, 292, 38, g_fontSmall);
+    make_label(hwnd, L"В отпуске репорты считаются, а норма не важна.", 946, 596, 292, 38, g_fontSmall);
 }
 
 static void refresh_stats_controls(void) {
@@ -218,8 +218,10 @@ static void refresh_stats_controls(void) {
         int ry, rm, rd;
         if (sscanf(recent[i].date, "%d-%d-%d", &ry, &rm, &rd) != 3) continue;
         if (recent[i].vacation) {
-            _snwprintf(text, 160, L"%02d.%02d.%04d    ·    отпуск    ·    нажатий: %d",
-                rd, rm, ry, recent[i].auto_reports);
+            _snwprintf(text, 160, L"%02d.%02d.%04d    ·    %d %ls    ·    отпуск    ·    нажатий: %d%ls",
+                rd, rm, ry, stats_day_reports(&recent[i]),
+                stats_reports_word(stats_day_reports(&recent[i])),
+                recent[i].auto_reports, recent[i].manual_set ? L"    ·    сверено" : L"");
         } else {
             _snwprintf(text, 160, L"%02d.%02d.%04d    ·    %d %ls    ·    нажатий: %d%ls",
                 rd, rm, ry, stats_day_reports(&recent[i]),
@@ -242,18 +244,15 @@ static void refresh_calendar_controls(void) {
     _snwprintf(text, 192, L"%d %ls %d", g_calDay,
         stats_month_genitive(g_calMonth), g_calYear);
     SetWindowTextW(g_calDateLabel, text);
-    _snwprintf(text, 192, L"%ls%ls", stats_weekday_name(
+    _snwprintf(text, 192, L"%ls%ls%ls", stats_weekday_name(
         stats_day_of_week(g_calYear, g_calMonth, g_calDay)),
         (g_calYear == todayY && g_calMonth == todayM && g_calDay == todayD)
-            ? L" · сегодня" : L"");
+            ? L" · сегодня" : L"",
+        day.vacation ? L" · отпуск" : L"");
     SetWindowTextW(g_calWeekdayLabel, text);
-    if (day.vacation) {
-        SetWindowTextW(g_calReportsLabel, L"Отпуск");
-    } else {
-        _snwprintf(text, 192, L"%d %ls", stats_day_reports(&day),
-            stats_reports_word(stats_day_reports(&day)));
-        SetWindowTextW(g_calReportsLabel, text);
-    }
+    _snwprintf(text, 192, L"%d %ls", stats_day_reports(&day),
+        stats_reports_word(stats_day_reports(&day)));
+    SetWindowTextW(g_calReportsLabel, text);
     if (g_calDayEdit && GetFocus() != g_calDayEdit) {
         stats_format_number_text(g_calDayEdit, stats_day_reports(&day), NULL);
     }
@@ -271,7 +270,13 @@ static void refresh_calendar_controls(void) {
         int reports = stats_day_reports(&day);
         g_calNormStatus = 0;
         if (day.vacation) {
-            SetWindowTextW(g_calNormLabel, L"Норма не применяется в отпуске");
+            g_calNormStatus = 2;
+            if (norm > 0) {
+                _snwprintf(text, 192, L"Отпуск · норма %d не обязательна", norm);
+                SetWindowTextW(g_calNormLabel, text);
+            } else {
+                SetWindowTextW(g_calNormLabel, L"Отпуск · жёлтый день без нормы");
+            }
         } else if (norm <= 0) {
             SetWindowTextW(g_calNormLabel, L"Норма не задана · подсветка выключена");
         } else if (future) {
@@ -432,7 +437,7 @@ static void paint_stats_page(HDC dc, const StatsSummary *summary) {
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     draw_text(dc, L"сумма по всем дням", 352, 240, 610, 260,
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    draw_text(dc, L"без дней отпуска", 662, 240, 920, 260,
+    draw_text(dc, L"включая отпуска", 662, 240, 920, 260,
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     draw_text(dc, L"отмечено в календаре", 972, 240, 1230, 260,
         g_fontSmall, COL_MUTED, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -547,7 +552,8 @@ static void paint_calendar_page(HDC dc) {
             else if (!normState) fill = COL_ACCENT_DIM;
             border = COL_ACCENT_HOT;
         }
-        if (normState > 0) dayColor = COL_NORM_OK_TEXT;
+        if (item.vacation) dayColor = COL_VACATION_TEXT;
+        else if (normState > 0) dayColor = COL_NORM_OK_TEXT;
         else if (normState < 0) dayColor = COL_NORM_BAD_TEXT;
         else if (today || selected || weekend) dayColor = COL_ACCENT_HOT;
         else dayColor = COL_TEXT;
@@ -555,14 +561,16 @@ static void paint_calendar_page(HDC dc) {
         _snwprintf(text, 96, L"%d", day);
         draw_text(dc, text, x + 10, y + 7, x + 54, y + 30, g_fontBold,
             dayColor, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        if (item.manual_set && !item.vacation) {
-            COLORREF dot = normState < 0 ? COL_TEXT : COL_ACCENT_HOT;
+        if (item.manual_set) {
+            COLORREF dot = item.vacation ? COL_VACATION_TEXT
+                : (normState < 0 ? COL_TEXT : COL_ACCENT_HOT);
             fill_round(dc, x + 96, y + 12, x + 104, y + 20, 4, dot, dot);
         }
         if (item.vacation) {
-            draw_text(dc, L"ОТПУСК", x + 10, y + 36, x + 106, y + 58,
+            _snwprintf(text, 96, L"%d · отпуск", stats_day_reports(&item));
+            draw_text(dc, text, x + 10, y + 36, x + 106, y + 58,
                 g_fontCaption, COL_VACATION_TEXT,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         } else if (normState > 0) {
             _snwprintf(text, 96, L"%d · норма", stats_day_reports(&item));
             draw_text(dc, text, x + 10, y + 36, x + 106, y + 58,
