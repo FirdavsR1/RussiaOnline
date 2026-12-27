@@ -75,6 +75,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     icc.dwICC = ICC_LISTVIEW_CLASSES | ICC_STANDARD_CLASSES | ICC_WIN95_CLASSES;
     InitCommonControlsEx(&icc);
     config_load();
+    stats_init();
     if (!ui_init(nCmdShow)) {
         ReleaseMutex(mutex);
         CloseHandle(mutex);
@@ -101,6 +102,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
         DispatchMessageW(&msg);
     }
 
+    stats_shutdown();
     config_free();
     ReleaseMutex(mutex);
     CloseHandle(mutex);

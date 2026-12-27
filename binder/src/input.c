@@ -1680,6 +1680,9 @@ void input_execute_report_bind(int index) {
     if (!src || src->type == ACTION_KEYS) return;
     game = input_game_window();
     if (!game) return;
+    /* Считаем именно нажатие кнопки на панели обращений, а не вызов
+       того же ответа через бинд или чат-команду. */
+    if (src->track_reports) stats_record_report_click();
     work = (ExecWorker *)xmalloc(sizeof(ExecWorker));
     memset(work, 0, sizeof(ExecWorker));
     work->bind = *src;

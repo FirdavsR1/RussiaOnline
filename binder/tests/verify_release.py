@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Offline checks for the Russia Online Binder 4.3.0 release.
+"""Offline checks for the Russia Online Binder 4.4.0 release.
 
 The Windows executable and GTA cannot be driven from the Linux build sandbox.
 This script therefore verifies the shipped sources and binary: the embedded
 first-run config, AUTO's OCR marker rules, MECH's action-button hit area,
-the five-page UI, and (optionally) a clean rebuild.
+the seven-page UI, report statistics, and (optionally) a clean rebuild.
 """
 from __future__ import annotations
 
@@ -118,6 +118,36 @@ def check_auto_markers() -> int:
     return len(cases)
 
 
+def check_stats_rules() -> int:
+    """Compile the real stats.c with a tiny Linux shim and exercise it.
+
+    This covers the part that can be tested without Windows: automatic
+    increments, reconciliation with subsequent clicks, vacations, monthly
+    totals, calendar ordering, and persistence across reloads.
+    """
+    source = (BINDER / "src/stats.c").read_text(encoding="utf-8")
+    source = source.replace('#include "app.h"', '#include "stats_shim.h"')
+    source = source.replace(
+        '#include "../third_party/cjson/cJSON.h"',
+        f'#include "{BINDER / "third_party/cjson/cJSON.h"}"')
+    with tempfile.TemporaryDirectory() as td_name:
+        td = Path(td_name)
+        under_test = td / "stats_under_test.c"
+        under_test.write_text(source, encoding="utf-8")
+        binary = td / "stats_rules"
+        cc = os.environ.get("CC", "cc")
+        p = run([cc, "-std=c99", "-w", "-I", str(BINDER / "tests"),
+                 "-I", str(BINDER / "src"), str(BINDER / "tests/stats_harness.c"),
+                 str(under_test), str(BINDER / "third_party/cjson/cJSON.c"),
+                 "-o", str(binary)])
+        if p.returncode:
+            raise AssertionError("cannot compile stats rules probe:\n" + p.stdout)
+        p = run([str(binary)])
+        if p.returncode:
+            raise AssertionError("stats rules failed:\n" + p.stdout)
+    return 20
+
+
 def check_mech_area() -> int:
     src = (BINDER / "src/input.c").read_text(encoding="utf-8")
     function = c_function(src, "static int mech_action_button_point",
@@ -172,23 +202,28 @@ static int ClientToScreen(HWND h, POINT *p) {
 def check_ui_contract() -> int:
     ui = (BINDER / "src/ui.c").read_text(encoding="utf-8")
     app = (BINDER / "src/app.h").read_text(encoding="utf-8")
-    assert '#define APP_VERSION "4.3.0"' in app
+    assert '#define APP_VERSION "4.4.0"' in app
     for page in ("create_home_page", "create_binds_page", "create_answers_page",
-                 "create_scan_page", "create_settings_page"):
+                 "create_scan_page", "create_settings_page", "create_stats_page",
+                 "create_calendar_page"):
         assert f"static void {page}(HWND hwnd)" in ui, page
     for nav in ("IDC_NAV_HOME", "IDC_NAV_BINDS", "IDC_NAV_ANSWERS",
-                "IDC_NAV_SCAN", "IDC_NAV_SETTINGS"):
+                "IDC_NAV_SCAN", "IDC_NAV_SETTINGS", "IDC_NAV_STATS",
+                "IDC_NAV_CALENDAR"):
         assert nav in ui, nav
     assert "IDC_GLOBAL_SAVE" in ui
     assert "config_reset_reference" in (BINDER / "src/config.c").read_text(encoding="utf-8")
     rc = (BINDER / "app.rc").read_text(encoding="utf-8")
-    assert "FILEVERSION 4,3,0,0" in rc
-    assert 'VALUE "FileVersion", "4.3.0' in rc
+    assert "FILEVERSION 4,4,0,0" in rc
+    assert 'VALUE "FileVersion", "4.4.0' in rc
     # Removed complexity must stay out of the five redesigned screens.
     assert "IDC_ANSWER_ZONE" not in ui
     assert "g_scanHistory = make_list" not in ui
     assert "g_adminList = make_list" not in ui
-    return 5
+    assert "stats_record_report_click" in (BINDER / "src/input.c").read_text(encoding="utf-8")
+    assert "stats_set_manual" in (BINDER / "src/stats_ui.inc").read_text(encoding="utf-8")
+    assert (BINDER / "src/stats.c").exists()
+    return 7
 
 
 
@@ -201,6 +236,7 @@ def check_ui_geometry() -> int:
     intentionally excluded; the closed control is 30 px high.
     """
     ui = (BINDER / "src/ui.c").read_text(encoding="utf-8")
+    ui += "\n" + (BINDER / "src/stats_ui.inc").read_text(encoding="utf-8")
     page_lines: dict[str, list[str]] = {}
     current = None
     for line in ui.splitlines():
@@ -216,7 +252,8 @@ def check_ui_geometry() -> int:
         r'(?:IDC_\w+\s*,\s*)?(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)')
     checked = 0
     expected_pages = {"create_home_page", "create_binds_page", "create_answers_page",
-                      "create_scan_page", "create_settings_page", "create_permanent_controls"}
+                      "create_scan_page", "create_settings_page", "create_stats_page",
+                      "create_calendar_page", "create_permanent_controls"}
     assert set(page_lines) == expected_pages, set(page_lines)
     for page, lines in page_lines.items():
         rects = []
@@ -239,7 +276,7 @@ def check_ui_geometry() -> int:
 
 def check_binary() -> int:
     exe = BINDER / "RussiaOnlineBinder.exe"
-    versioned = BINDER / "RussiaOnlineBinder-4.3.0.exe"
+    versioned = BINDER / "RussiaOnlineBinder-4.4.0.exe"
     assert exe.exists() and versioned.exists()
     data = exe.read_bytes()
     assert data[:2] == b"MZ"
@@ -247,7 +284,7 @@ def check_binary() -> int:
     assert data[pe:pe + 4] == b"PE\0\0"
     assert struct.unpack_from("<H", data, pe + 4)[0] == 0x8664
     assert data == versioned.read_bytes()
-    assert "4\x00.\x003\x00.\x000\x00".encode("latin1") in data
+    assert "4\x00.\x004\x00.\x000\x00".encode("latin1") in data
     return len(data)
 
 
@@ -266,8 +303,10 @@ def main() -> int:
     print(f"PASS AUTO/OCR marker rules: {markers} cases")
     mech = check_mech_area()
     print(f"PASS MECH quick-action hit area: {mech} cases")
+    stats = check_stats_rules()
+    print(f"PASS stats counter/calendar rules: {stats} checks")
     pages = check_ui_contract()
-    print(f"PASS five-tab UI and version contract: {pages} pages")
+    print(f"PASS seven-tab UI and version contract: {pages} pages")
     controls = check_ui_geometry()
     print(f"PASS native UI geometry: {controls} controls, no overlaps/out-of-bounds")
     size = check_binary()

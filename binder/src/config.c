@@ -132,6 +132,7 @@ static Bind *new_bind(const char *category, const char *name, int type, const ch
     b->send_enter = (type == ACTION_COMMAND || type == ACTION_ADMIN_STATIC);
     b->trigger_enter = 0;
     b->show_in_reports = 0;
+    b->track_reports = 0;
     return b;
 }
 
@@ -151,6 +152,8 @@ static void add_quick_to(const char *category, const char *name, const char *val
        сокращение, для него создаётся отдельный чат-бинд. */
     b->is_answer = 1;
     b->show_in_reports = 1;
+    b->track_reports = strcmp(name, "Приветствие") == 0
+        && value && strstr(value, "Здравствуйте, сейчас займусь вашим обращением.") == value;
     b->context = 2;
     b->open_chat = 0;
     b->send_enter = 0;
@@ -227,7 +230,7 @@ void config_defaults(void) {
     g_config.report.show_hints = 1;
     g_config.report.auto_send = 0;
     g_config.report.mode = REPORT_MODE_MECH;
-    g_config.config_version = 13;
+    g_config.config_version = 14;
     g_config.statics = (StaticVariable *)xrealloc(g_config.statics, sizeof(StaticVariable));
     memset(g_config.statics, 0, sizeof(StaticVariable));
     g_config.statics[0].name = xstrdup("Мой Static ID");
@@ -336,6 +339,7 @@ static void parse_bind(cJSON *obj) {
     b->trigger_enter = json_int(obj, "triggerEnter", 0);
     b->show_in_reports = json_int(obj, "showInReports", b->type == ACTION_TEXT || b->type == ACTION_COMMAND);
     b->is_answer = json_int(obj, "isAnswer", b->show_in_reports || b->context == 1);
+    b->track_reports = json_int(obj, "trackReports", 0);
     b->report_custom = json_int(obj, "reportCustom", 0);
     b->report_x = json_int(obj, "reportX", 0);
     b->report_y = json_int(obj, "reportY", 0);
@@ -768,6 +772,22 @@ int config_load(void) {
         g_config.config_version = 13;
         config_save();
     }
+    if (g_config.config_version < 14) {
+        /* В 4.4.0 появилась статистика репортов. По умолчанию считаем
+           нажатия только кнопки приветствия; для любой другой кнопки
+           учёт включается отдельной галочкой в редакторе. */
+        for (i = 0; i < g_config.bind_count; i++) {
+            Bind *b = &g_config.binds[i];
+            if (!b->is_answer) continue;
+            if ((b->name && strcmp(b->name, "Приветствие") == 0)
+                || (b->value && strcmp(b->value,
+                    "Здравствуйте, сейчас займусь вашим обращением.") == 0)) {
+                b->track_reports = 1;
+            }
+        }
+        g_config.config_version = 14;
+        config_save();
+    }
     cJSON_Delete(root);
     return 1;
 }
@@ -851,6 +871,7 @@ int config_save(void) {
         cJSON_AddBoolToObject(obj, "triggerEnter", b->trigger_enter);
         cJSON_AddBoolToObject(obj, "showInReports", b->show_in_reports);
         cJSON_AddBoolToObject(obj, "isAnswer", b->is_answer);
+        cJSON_AddBoolToObject(obj, "trackReports", b->track_reports);
         cJSON_AddBoolToObject(obj, "reportCustom", b->report_custom);
         cJSON_AddNumberToObject(obj, "reportX", b->report_x);
         cJSON_AddNumberToObject(obj, "reportY", b->report_y);
@@ -1064,6 +1085,7 @@ int config_create_answer(int zone) {
     b = config_bind_at(index);
     b->is_answer = 1;
     b->show_in_reports = 1;
+    b->track_reports = 0;
     b->context = 2;
     b->open_chat = 0;
     b->send_enter = 0;

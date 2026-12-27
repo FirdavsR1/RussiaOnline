@@ -25,8 +25,10 @@
 #include <wchar.h>
 #include <wctype.h>
 
+#include "stats.h"
+
 #define APP_NAME "Russia Online Binder"
-#define APP_VERSION "4.3.0"
+#define APP_VERSION "4.4.0"
 #define MAX_CATEGORIES 32
 #define MAX_BINDS 512
 #define MAX_TRIGGERS 32
@@ -151,6 +153,22 @@
 #define IDC_NOTIFICATIONS 218
 #define IDC_SCAN_SHAPE 219
 #define IDC_REPORT_MODE 220
+#define IDC_NAV_STATS 221
+#define IDC_NAV_CALENDAR 222
+#define IDC_GO_CALENDAR 223
+#define IDC_STATS_TODAY_VALUE 224
+#define IDC_STATS_TODAY_APPLY 225
+#define IDC_STATS_TODAY_RESET 226
+#define IDC_CAL_PREV 227
+#define IDC_CAL_NEXT 228
+#define IDC_CAL_TODAY 229
+#define IDC_CAL_VACATION 230
+#define IDC_CAL_APPLY 231
+#define IDC_CAL_RESET 232
+#define IDC_CAL_DAY_VALUE 233
+#define IDC_STATS_DAY_LIST 234
+#define IDC_ANSWER_TRACK_STATS 235
+#define IDC_GO_STATS 236
 
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_EXECUTE (WM_APP + 2)
@@ -200,6 +218,7 @@ typedef struct {
     int send_enter;
     int trigger_enter;
     int show_in_reports;
+    int track_reports;
     int report_custom;
     int report_x;
     int report_y;
@@ -296,6 +315,7 @@ int config_duplicate_bind(int index);
 int config_add_static_variable(const char *name, const char *value, const char *variable);
 void config_delete_static_variable(int index);
 int config_static_variable_index(const char *variable);
+
 void config_bind_short_title(const Bind *b, wchar_t *out, size_t cap);
 
 void input_init(void);

@@ -7,7 +7,7 @@
 #define CONTENT_R 1254
 #define PAGE_TOP 146
 #define PAGE_BOTTOM 724
-#define MAX_PAGES 5
+#define MAX_PAGES 7
 #define MAX_PAGE_CONTROLS 360
 
 /* Sinset-inspired neutral graphite theme. Russia Online keeps its own red
@@ -82,6 +82,7 @@ static HWND g_enabled;
 static HWND g_sendEnter;
 static HWND g_answerName;
 static HWND g_answerValue;
+static HWND g_answerTrackStats;
 static HWND g_status;
 static HWND g_gameStatus;
 static HWND g_toggleHotkey;
@@ -136,6 +137,17 @@ static void load_settings_controls(void);
 static void refresh_static_controls(void);
 static void load_static_editor(int index);
 static void save_visible_page(void);
+static void refresh_stats_controls(void);
+static void refresh_calendar_controls(void);
+static void calendar_ensure_selection(void);
+static int stats_page_command(int id, int code);
+static int calendar_page_command(int id);
+static int calendar_handle_click_point(int px, int py);
+static void paint_stats_page(HDC dc, const StatsSummary *summary);
+static void paint_calendar_page(HDC dc);
+static void create_stats_page(HWND hwnd);
+static void create_calendar_page(HWND hwnd);
+static void calendar_select_date(int year, int month, int day, int change_month);
 static HWND g_settingsStatus;
 static wchar_t g_statusBuffer[256] = L"Готов к работе.";
 
@@ -322,6 +334,11 @@ static void switch_page(int page) {
         ui_refresh_binds();
     }
     if (page == 1) update_bind_type_ui();
+    if (page == 5) refresh_stats_controls();
+    if (page == 6) {
+        calendar_ensure_selection();
+        refresh_calendar_controls();
+    }
     InvalidateRect(g_hwnd, NULL, FALSE);
 }
 
@@ -1089,7 +1106,7 @@ static int prompt_text(HWND parent, const wchar_t *title, const wchar_t *initial
 
 static void load_answer_editor(int index) {
     Bind *b = config_bind_at(index);
-    HWND controls[] = {g_answerName, g_answerValue, GetDlgItem(g_hwnd, IDC_SAVE_ANSWER)};
+    HWND controls[] = {g_answerName, g_answerValue, g_answerTrackStats, GetDlgItem(g_hwnd, IDC_SAVE_ANSWER)};
     int enabled = b && b->is_answer;
     int i;
     g_refreshing = 1;
@@ -1101,6 +1118,7 @@ static void load_answer_editor(int index) {
         g_answerDirty = 0;
         if (g_answerName) SetWindowTextW(g_answerName, L"");
         if (g_answerValue) SetWindowTextW(g_answerValue, L"");
+        if (g_answerTrackStats) SendMessageW(g_answerTrackStats, BM_SETCHECK, BST_UNCHECKED, 0);
         g_refreshing = 0;
         return;
     }
@@ -1108,6 +1126,8 @@ static void load_answer_editor(int index) {
     g_loadedAnswer = index;
     set_text_utf8(g_answerName, (b->name && *b->name) ? b->name : b->report_title);
     set_text_utf8(g_answerValue, b->value);
+    if (g_answerTrackStats) SendMessageW(g_answerTrackStats, BM_SETCHECK,
+        b->track_reports ? BST_CHECKED : BST_UNCHECKED, 0);
     g_refreshing = 0;
     g_answerDirty = 0;
 }
@@ -1150,6 +1170,8 @@ static int save_current_answer(void) {
     b->is_answer = 1;
     b->enabled = 1;
     b->show_in_reports = 1;
+    b->track_reports = g_answerTrackStats
+        && SendMessageW(g_answerTrackStats, BM_GETCHECK, 0, 0) == BST_CHECKED;
     b->context = 2;
     b->open_chat = 0;
     b->send_enter = 0;
@@ -1789,7 +1811,6 @@ void ui_show(void) {
         SWP_SHOWWINDOW | SWP_FRAMECHANGED);
     ShowWindow(g_hwnd, IsIconic(g_hwnd) ? SW_RESTORE : SW_SHOW);
     focus_window(g_hwnd);
-    if (g_gameStatus) SetWindowTextW(g_gameStatus, input_game_mode());
 }
 
 void ui_hide(void) {
@@ -1836,7 +1857,8 @@ static int is_danger_button(int id) {
 
 static int is_nav_button(int id) {
     return id == IDC_NAV_HOME || id == IDC_NAV_BINDS || id == IDC_NAV_ANSWERS ||
-        id == IDC_NAV_SCAN || id == IDC_NAV_SETTINGS;
+        id == IDC_NAV_SCAN || id == IDC_NAV_SETTINGS || id == IDC_NAV_STATS ||
+        id == IDC_NAV_CALENDAR;
 }
 
 static int nav_page_for(int id) {
@@ -1845,6 +1867,8 @@ static int nav_page_for(int id) {
     if (id == IDC_NAV_ANSWERS) return 2;
     if (id == IDC_NAV_SCAN) return 3;
     if (id == IDC_NAV_SETTINGS) return 4;
+    if (id == IDC_NAV_STATS) return 5;
+    if (id == IDC_NAV_CALENDAR) return 6;
     return -1;
 }
 
@@ -2033,6 +2057,8 @@ static void paint_sample_button(HDC dc, int x, int y, int w, const wchar_t *text
     draw_text(dc, text, x + 10, y, x + w - 10, y + 30, g_fontSmall, COL_TEXT,
         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 }
+
+#include "stats_ui.inc"
 
 static void paint_ui(HWND hwnd, HDC dc) {
     RECT full = {0, 0, sx(CLIENT_W), sx(CLIENT_H)};
@@ -2248,7 +2274,7 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"Пример: Мой Static ID · 106762 · {myStatic}. Двойной клик по строке копирует переменную.",
             522, 676, 1238, 704, g_fontSmall, COL_MUTED,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-    } else {
+    } else if (g_currentPage == 4) {
         paint_header(dc, L"Настройки", L"Главные параметры без повторения настроек других разделов");
         paint_card(dc, 26, 146, 626, 406, L"ГОРЯЧИЕ КЛАВИШИ И ПАНЕЛЬ");
         paint_card(dc, 642, 146, 1254, 406, L"ФАЙЛ НАСТРОЕК");
@@ -2280,6 +2306,14 @@ static void paint_ui(HWND hwnd, HDC dc) {
         draw_text(dc, L"Полный выход — правый клик по значку Binder в трее.",
             658, 590, 1238, 620, g_fontSmall, COL_MUTED,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    } else if (g_currentPage == 5) {
+        StatsSummary summary;
+        stats_summary(&summary);
+        paint_header(dc, L"Статистика", L"Нажатия приветствия, сверка с админ-панелью и отпуска");
+        paint_stats_page(dc, &summary);
+    } else if (g_currentPage == 6) {
+        paint_header(dc, L"Календарь", L"Репорты по дням, ручная сверка и отпуска");
+        paint_calendar_page(dc);
     }
 
     line = (RECT){0, sx(744), sx(CLIENT_W), sx(745)};
@@ -2380,6 +2414,8 @@ static void create_answers_page(HWND hwnd) {
     g_answerVarPicker = make_combo(hwnd, IDC_ANSWER_VAR_PICKER, 522, 486, 240, 220);
     make_button(hwnd, L"Вставить переменную", IDC_ANSWER_INSERT_VAR, 774, 486, 168, 30);
     make_button(hwnd, L"+ {static}", IDC_INSERT_STATIC, 954, 486, 128, 30);
+    g_answerTrackStats = make_check(hwnd, L"Считать нажатия в статистике репортов",
+        IDC_ANSWER_TRACK_STATS, 522, 564, 420, 24);
 
     g_reportOpacityAnswers = make_edit(hwnd, IDC_REPORT_OPACITY, 46, 542, 120, 30, 0);
     g_reportScaleAnswers = make_edit(hwnd, IDC_REPORT_SCALE, 186, 542, 120, 30, 0);
@@ -2496,12 +2532,14 @@ static void create_settings_page(HWND hwnd) {
 
 static void create_permanent_controls(HWND hwnd) {
     g_buildingPage = -1;
-    make_button(hwnd, L"Обзор", IDC_NAV_HOME, 280, 16, 80, 36);
-    make_button(hwnd, L"Бинды", IDC_NAV_BINDS, 366, 16, 78, 36);
-    make_button(hwnd, L"Кнопки ответов", IDC_NAV_ANSWERS, 450, 16, 148, 36);
-    make_button(hwnd, L"Static ID", IDC_NAV_SCAN, 604, 16, 96, 36);
-    make_button(hwnd, L"Настройки", IDC_NAV_SETTINGS, 706, 16, 102, 36);
-    g_gameStatus = make_label(hwnd, L"● ВНЕ ИГРЫ", 824, 25, 140, 18, g_fontCaption);
+    make_button(hwnd, L"Обзор", IDC_NAV_HOME, 280, 16, 72, 36);
+    make_button(hwnd, L"Бинды", IDC_NAV_BINDS, 358, 16, 68, 36);
+    make_button(hwnd, L"Ответы", IDC_NAV_ANSWERS, 432, 16, 86, 36);
+    make_button(hwnd, L"Static ID", IDC_NAV_SCAN, 524, 16, 86, 36);
+    make_button(hwnd, L"Статистика", IDC_NAV_STATS, 616, 16, 100, 36);
+    make_button(hwnd, L"Календарь", IDC_NAV_CALENDAR, 722, 16, 94, 36);
+    make_button(hwnd, L"Настройки", IDC_NAV_SETTINGS, 822, 16, 98, 36);
+    g_gameStatus = make_label(hwnd, L"●", 938, 25, 26, 18, g_fontCaption);
     make_button(hwnd, L"Сохранить", IDC_GLOBAL_SAVE, 972, 16, 164, 36);
     make_button(hwnd, L"—", IDC_HIDE, 1156, 18, 46, 32);
     make_button(hwnd, L"×", IDC_CLOSE, 1210, 18, 44, 32);
@@ -2613,6 +2651,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             draw_button(dis);
             return TRUE;
         }
+        case WM_LBUTTONDOWN:
+            if (g_currentPage == 6 && calendar_handle_click_point(
+                (int)(short)LOWORD(lParam), (int)(short)HIWORD(lParam))) return 0;
+            break;
         case WM_COMMAND: {
             int id = LOWORD(wParam);
             int code = HIWORD(wParam);
@@ -2622,7 +2664,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 if (ctl == g_name || ctl == g_hotkey || ctl == g_triggers ||
                     ctl == g_value || ctl == g_type || ctl == g_enabled ||
                     ctl == g_sendEnter) g_bindDirty = 1;
-                else if (ctl == g_answerName || ctl == g_answerValue) g_answerDirty = 1;
+                else if (ctl == g_answerName || ctl == g_answerValue || ctl == g_answerTrackStats) g_answerDirty = 1;
                 else if (ctl == g_staticName || ctl == g_staticValue || ctl == g_staticVar)
                     g_staticDirty = 1;
                 else if (ctl == g_scanHotkey || ctl == g_scanWidth ||
@@ -2641,6 +2683,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
                 switch_page(nav_page_for(id));
                 return 0;
             }
+            if (g_currentPage == 5 && stats_page_command(id, code)) return 0;
+            if (g_currentPage == 6 && calendar_page_command(id)) return 0;
             switch (id) {
                 case IDC_HIDE:
                 case IDC_CLOSE:
@@ -3037,12 +3081,12 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
         }
         case WM_TIMER:
             if (wParam == 1) {
-                const wchar_t *mode = input_game_mode();
-                wchar_t oldMode[128];
-                if (g_gameStatus) {
-                    oldMode[0] = 0;
-                    GetWindowTextW(g_gameStatus, oldMode, 128);
-                    if (wcscmp(oldMode, mode) != 0) SetWindowTextW(g_gameStatus, mode);
+                static int lastGameActive = -1;
+                int active = input_is_game_active();
+                if (active != lastGameActive) {
+                    lastGameActive = active;
+                    if (g_gameStatus) SetWindowTextW(g_gameStatus, L"●");
+                    InvalidateRect(hwnd, NULL, FALSE);
                 }
                 if (!g_trayAdded) add_tray();
             } else if (wParam == 2) {
@@ -3259,6 +3303,8 @@ int ui_init(int nCmdShow) {
     create_answers_page(g_hwnd);
     create_scan_page(g_hwnd);
     create_settings_page(g_hwnd);
+    create_stats_page(g_hwnd);
+    create_calendar_page(g_hwnd);
     g_buildingPage = -1;
     load_settings_controls();
     refresh_static_controls();
