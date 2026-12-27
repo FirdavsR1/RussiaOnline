@@ -181,7 +181,7 @@ static void create_calendar_page(HWND hwnd) {
     g_calAutoLabel = make_label(hwnd, L"", 946, 458, 292, 22, g_fontSmall);
     g_calVacation = make_check(hwnd, L"Отпуск · жёлтый день", IDC_CAL_VACATION,
         946, 496, 292, 24);
-    make_label(hwnd, L"Можно исправить любой прошедший день.", 946, 544, 292, 20, g_fontSmall);
+    make_label(hwnd, L"Отпуск применяется сразу, число — кнопкой.", 946, 544, 292, 20, g_fontSmall);
     make_label(hwnd, L"После сверки новые нажатия прибавляются.", 946, 570, 292, 20, g_fontSmall);
     make_label(hwnd, L"В отпуске репорты считаются, а норма не важна.", 946, 596, 292, 38, g_fontSmall);
 }
@@ -363,6 +363,18 @@ static int calendar_page_command(int id) {
         int y, m, d;
         stats_today(&y, &m, &d);
         calendar_select_date(y, m, d, 1);
+        return 1;
+    }
+    if (id == IDC_CAL_VACATION) {
+        int vacation = SendMessageW(g_calVacation, BM_GETCHECK, 0, 0) == BST_CHECKED;
+        if (!stats_set_vacation(g_calYear, g_calMonth, g_calDay, vacation)) {
+            ui_set_status(L"Не удалось сохранить отпуск.");
+            return 1;
+        }
+        refresh_calendar_controls();
+        ui_set_status(vacation ? L"День отмечен как отпуск."
+            : L"Отпуск снят, репорты сохранены.");
+        InvalidateRect(g_hwnd, NULL, FALSE);
         return 1;
     }
     if (id == IDC_CAL_APPLY) {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for the Russia Online Binder 4.6.0 release.
+"""Offline checks for the Russia Online Binder 4.6.1 release.
 
 The Windows executable and GTA cannot be driven from the Linux build sandbox.
 This script therefore verifies the shipped sources and binary: the embedded
@@ -204,7 +204,7 @@ static int ClientToScreen(HWND h, POINT *p) {
 def check_ui_contract() -> int:
     ui = (BINDER / "src/ui.c").read_text(encoding="utf-8")
     app = (BINDER / "src/app.h").read_text(encoding="utf-8")
-    assert '#define APP_VERSION "4.6.0"' in app
+    assert '#define APP_VERSION "4.6.1"' in app
     for page in ("create_home_page", "create_binds_page", "create_answers_page",
                  "create_scan_page", "create_settings_page", "create_stats_page",
                  "create_calendar_page"):
@@ -216,8 +216,8 @@ def check_ui_contract() -> int:
     assert "IDC_GLOBAL_SAVE" in ui
     assert "config_reset_reference" in (BINDER / "src/config.c").read_text(encoding="utf-8")
     rc = (BINDER / "app.rc").read_text(encoding="utf-8")
-    assert "FILEVERSION 4,6,0,0" in rc
-    assert 'VALUE "FileVersion", "4.6.0' in rc
+    assert "FILEVERSION 4,6,1,0" in rc
+    assert 'VALUE "FileVersion", "4.6.1' in rc
     # Removed complexity must stay out of the five redesigned screens.
     assert "IDC_ANSWER_ZONE" not in ui
     assert "g_scanHistory = make_list" not in ui
@@ -234,8 +234,11 @@ def check_ui_contract() -> int:
     assert "Отпуск · жёлтый день" in stats_ui
     assert "без дней отпуска" not in stats_ui
     assert "не считать репорты" not in stats_ui
+    assert "if (id == IDC_CAL_VACATION)" in stats_ui
+    assert "stats_set_vacation(g_calYear, g_calMonth, g_calDay, vacation)" in stats_ui
+    assert "Отпуск применяется сразу" in stats_ui
     assert (BINDER / "src/stats.c").exists()
-    return 17
+    return 20
 
 
 
@@ -334,7 +337,7 @@ def check_ui_geometry() -> int:
 
 def check_binary() -> int:
     exe = BINDER / "RussiaOnlineBinder.exe"
-    versioned = BINDER / "RussiaOnlineBinder-4.6.0.exe"
+    versioned = BINDER / "RussiaOnlineBinder-4.6.1.exe"
     assert exe.exists() and versioned.exists()
     data = exe.read_bytes()
     assert data[:2] == b"MZ"
@@ -342,7 +345,7 @@ def check_binary() -> int:
     assert data[pe:pe + 4] == b"PE\0\0"
     assert struct.unpack_from("<H", data, pe + 4)[0] == 0x8664
     assert data == versioned.read_bytes()
-    assert "4\x00.\x006\x00.\x000\x00".encode("latin1") in data
+    assert "4\x00.\x006\x00.\x001\x00".encode("latin1") in data
     return len(data)
 
 
