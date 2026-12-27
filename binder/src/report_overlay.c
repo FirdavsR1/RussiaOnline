@@ -47,6 +47,7 @@ static int g_buttonCount;
 static RECT g_gameRect;
 static HFONT g_font;
 static HFONT g_boldFont;
+static HFONT g_hintFont;
 static int g_fontPixel;
 static int g_trackingMouse;
 static int g_appliedOpacity = -1;
@@ -54,6 +55,9 @@ static HDC g_backDC;
 static HBITMAP g_backBitmap;
 static int g_backW;
 static int g_backH;
+static RECT g_autoPanel;
+static int g_autoPanelVisible;
+static int g_autoPanelCount;
 
 static int clamp_int(int v, int lo, int hi) {
     if (v < lo) return lo;
@@ -124,8 +128,10 @@ static void add_button(int zone, int bind_index, const Bind *b) {
 static void clear_fonts(void) {
     if (g_font) DeleteObject(g_font);
     if (g_boldFont) DeleteObject(g_boldFont);
+    if (g_hintFont) DeleteObject(g_hintFont);
     g_font = NULL;
     g_boldFont = NULL;
+    g_hintFont = NULL;
 }
 
 static void ensure_fonts(int pixel) {
@@ -137,6 +143,8 @@ static void ensure_fonts(int pixel) {
     g_font = CreateFontW(-pixel, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     g_boldFont = CreateFontW(-pixel, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    g_hintFont = CreateFontW(-(pixel > 14 ? pixel - 4 : pixel), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 }
 
@@ -240,25 +248,33 @@ static void layout_auto_zone(int zone, int start_x, int start_y, int button_w,
 static void build_layout(void) {
     int i;
     int sy = scale_y();
-    int button_h = clamp_int(42 * sy / 1080, 32, 68);
+    int button_h = clamp_int(46 * sy / 1080, 34, 64);
     int gap = clamp_int(8 * sy / 1080, 4, 16);
-    int button_w = clamp_int(218 * sy / 1080, 160, 320);
+    int button_w = clamp_int(260 * sy / 1080, 190, 340);
     int menu_x = g_gameRect.left + 202 * sy / 1080;
-    int char_y = g_gameRect.top + 96 * sy / 1080;
-    int task_y = g_gameRect.top + 198 * sy / 1080;
-    int report_y = g_gameRect.top + 316 * sy / 1080;
+    int list_y = g_gameRect.top + 100 * sy / 1080;
     int bottom = g_gameRect.bottom - 8;
-    int char_count;
-    int task_count;
     int report_count;
-    int y;
+    int fit_rows;
+    int target_rows;
+    int columns;
+    int max_w;
 
+    if (menu_x > g_gameRect.right - 156) menu_x = g_gameRect.right - 156;
+    if (menu_x < g_gameRect.left + 8) menu_x = g_gameRect.left + 8;
+    /* Верхняя панель редактора не должна наезжать на заголовок ответов. */
+    if (g_editMode && list_y < 112) list_y = 112;
     ensure_fonts(clamp_int(17 * sy / 1080, 13, 30));
     g_buttonCount = 0;
+    g_autoPanelVisible = 0;
+    g_autoPanelCount = 0;
     for (i = 0; i < g_config.bind_count; i++) {
         Bind *b = &g_config.binds[i];
         if (!report_button_wanted(b)) continue;
-        add_button(category_zone(b->category), i, b);
+        /* С версии 4.3.0 кнопки обращений — единый список без зон
+           «Персонаж / Задания / Обращение». Пользовательские координаты
+           сохраняются, автоматическая раскладка строится одним блоком. */
+        add_button(REPORT_ZONE_REPORT, i, b);
     }
     for (i = 0; i < g_buttonCount; i++) {
         if (!g_buttons[i].custom) continue;
@@ -266,24 +282,45 @@ static void build_layout(void) {
         g_buttons[i].visible = 1;
     }
 
-    char_count = zone_auto_count(REPORT_ZONE_CHARACTER);
-    task_count = zone_auto_count(REPORT_ZONE_TASK);
     report_count = zone_auto_count(REPORT_ZONE_REPORT);
+    if (report_count > 0) {
+        /* Сначала ограничиваем ширину по игровому окну и только потом
+           строим сетку. Раньше кнопка могла уйти за правый край. */
+        max_w = g_gameRect.right - menu_x - 16;
+        if (max_w < 140) max_w = 140;
+        if (button_w > max_w) button_w = max_w;
+        fit_rows = (bottom - list_y - 8 + gap) / (button_h + gap);
+        if (fit_rows < 1) fit_rows = 1;
+        target_rows = fit_rows < 10 ? fit_rows : 10;
+        columns = (report_count + target_rows - 1) / target_rows;
+        if (columns < 1) columns = 1;
+        layout_auto_zone(REPORT_ZONE_REPORT, menu_x, list_y, button_w, button_h,
+            gap, columns, bottom);
+    }
 
-    layout_auto_zone(REPORT_ZONE_CHARACTER, menu_x, char_y, button_w, button_h, gap,
-        char_count > 1 ? 2 : 1, bottom);
-    y = zone_bottom(REPORT_ZONE_CHARACTER, char_y) + gap;
-    if (task_y < y) task_y = y;
-    layout_auto_zone(REPORT_ZONE_TASK, menu_x, task_y, button_w, button_h, gap,
-        task_count > 1 ? 2 : 1, bottom);
-    y = zone_bottom(REPORT_ZONE_TASK, task_y) + gap;
-    if (report_y < y) report_y = y;
-    layout_auto_zone(REPORT_ZONE_REPORT, menu_x, report_y, button_w, button_h, gap,
-        report_count > 12 ? 3 : (report_count > 4 ? 2 : 1), bottom);
-
-    if (menu_x + button_w + 16 > g_gameRect.right) {
-        button_w = g_gameRect.right - menu_x - 16;
-        if (button_w < 120) button_w = 120;
+    /* Единая панель получает спокойную подложку и заголовок. Это только
+       автоматически расставленные кнопки; ручную раскладку не двигаем. */
+    for (i = 0; i < g_buttonCount; i++) {
+        RECT rc;
+        if (g_buttons[i].custom || !g_buttons[i].visible) continue;
+        rc = g_buttons[i].rc;
+        if (g_autoPanelCount == 0) {
+            g_autoPanel = rc;
+        } else {
+            if (rc.left < g_autoPanel.left) g_autoPanel.left = rc.left;
+            if (rc.top < g_autoPanel.top) g_autoPanel.top = rc.top;
+            if (rc.right > g_autoPanel.right) g_autoPanel.right = rc.right;
+            if (rc.bottom > g_autoPanel.bottom) g_autoPanel.bottom = rc.bottom;
+        }
+        g_autoPanelCount++;
+    }
+    if (g_autoPanelCount > 0) {
+        int header_h = clamp_int(34 * sy / 1080, 28, 48);
+        g_autoPanel.left -= 8;
+        g_autoPanel.right += 8;
+        g_autoPanel.top -= header_h;
+        g_autoPanel.bottom += 8;
+        g_autoPanelVisible = 1;
     }
 }
 
@@ -294,6 +331,14 @@ static ReportButton *button_at(POINT screen_pt) {
         if (PtInRect(&g_buttons[i].rc, screen_pt)) return &g_buttons[i];
     }
     return NULL;
+}
+
+int report_overlay_is_button_point(int x, int y) {
+    POINT pt;
+    if (!g_visible) return 0;
+    pt.x = x;
+    pt.y = y;
+    return button_at(pt) != NULL;
 }
 
 static int button_index(ReportButton *button) {
@@ -413,9 +458,20 @@ static void draw_button(HDC dc, int index) {
     SetTextColor(dc, RGB(246, 241, 243));
     SelectObject(dc, g_boldFont);
     {
-        RECT name_rc = {rc.left + 15, rc.top + 2, rc.right - 8, g_editMode ? rc.top + 25 : rc.bottom - 2};
+        int show_hint = g_config.report.show_hints && hover && !g_editMode;
+        RECT name_rc = {rc.left + 15, rc.top + 2, rc.right - 8,
+            g_editMode ? rc.top + 25 : (show_hint ? rc.bottom - 18 : rc.bottom - 2)};
         DrawTextW(dc, b->name, -1, &name_rc,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        if (show_hint) {
+            RECT hint_rc = {rc.left + 15, rc.bottom - 18, rc.right - 8, rc.bottom - 3};
+            const wchar_t *hint = g_config.report.auto_send
+                ? L"клик · вставить и отправить" : L"клик · вставить в ответ";
+            SetTextColor(dc, RGB(226, 160, 172));
+            SelectObject(dc, g_hintFont);
+            DrawTextW(dc, hint, -1, &hint_rc,
+                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+        }
     }
     if (g_editMode) {
         wchar_t size[64];
@@ -465,11 +521,40 @@ static void paint_toolbar(HDC dc) {
     }
 }
 
+static void paint_auto_panel(HDC dc) {
+    RECT rc = g_autoPanel;
+    wchar_t count[32];
+    if (!g_autoPanelVisible) return;
+    rc.left -= g_gameRect.left;
+    rc.right -= g_gameRect.left;
+    rc.top -= g_gameRect.top;
+    rc.bottom -= g_gameRect.top;
+    draw_round(dc, &rc, RGB(18, 18, 22), RGB(72, 34, 42), 12);
+    {
+        RECT title = {rc.left + 13, rc.top + 3, rc.right - 56, rc.top + 30};
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, RGB(246, 236, 239));
+        SelectObject(dc, g_boldFont);
+        DrawTextW(dc, g_editMode ? L"РАСКЛАДКА ОТВЕТОВ" : L"БЫСТРЫЕ ОТВЕТЫ", -1, &title,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
+    {
+        RECT badge = {rc.right - 45, rc.top + 6, rc.right - 10, rc.top + 27};
+        _snwprintf(count, 32, L"%d", g_autoPanelCount);
+        draw_round(dc, &badge, RGB(62, 28, 35), RGB(93, 43, 53), 7);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, RGB(255, 174, 184));
+        SelectObject(dc, g_font);
+        DrawTextW(dc, count, -1, &badge, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+}
+
 static void paint_overlay_content(HDC dc, const RECT *client) {
     HBRUSH transparent = CreateSolidBrush(RGB(255, 0, 255));
     int i;
     FillRect(dc, client, transparent);
     DeleteObject(transparent);
+    paint_auto_panel(dc);
     for (i = 0; i < g_buttonCount; i++) {
         if (g_buttons[i].visible) draw_button(dc, i);
     }
@@ -845,6 +930,7 @@ int report_overlay_edit_mode(int enable) {
     }
     if (!input_game_window()) return 0;
     g_editMode = 1;
+    g_reportManualClosed = 0;
     g_reportMode = 1;
     g_chatMode = 0;
     g_cursorFree = 0;

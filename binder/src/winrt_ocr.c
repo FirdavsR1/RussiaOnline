@@ -30,6 +30,27 @@ static pfn_WindowsDeleteString pWindowsDeleteString;
 static pfn_WindowsGetStringRawBuffer pWindowsGetStringRawBuffer;
 static int g_winrtTried;
 static int g_winrtAvailable;
+static int g_engineTried;
+static int g_engineAvailable;
+static INIT_ONCE g_ocrLockOnce = INIT_ONCE_STATIC_INIT;
+static CRITICAL_SECTION g_ocrLock;
+
+static BOOL CALLBACK init_ocr_lock(PINIT_ONCE once, PVOID param, PVOID *context) {
+    (void)once;
+    (void)param;
+    (void)context;
+    InitializeCriticalSection(&g_ocrLock);
+    return TRUE;
+}
+
+static void lock_ocr(void) {
+    InitOnceExecuteOnce(&g_ocrLockOnce, init_ocr_lock, NULL, NULL);
+    EnterCriticalSection(&g_ocrLock);
+}
+
+static void unlock_ocr(void) {
+    LeaveCriticalSection(&g_ocrLock);
+}
 
 /* ---- minimal ABI declarations (Windows SDK winmd vtable order) ---- */
 typedef struct ISoftwareBitmap ISoftwareBitmap;
@@ -221,23 +242,17 @@ static int create_buffer(const unsigned char *data, UINT32 bytes, void **buffer_
     return ok;
 }
 
-static int create_ocr_engine(IOcrEngineStatics *statics, IOcrEngine **engine) {
-    HRESULT hr = statics->lpVtbl->TryCreateFromUserProfileLanguages(statics, engine);
+static int try_ocr_language(IOcrEngineStatics *statics, IOcrEngine **engine, const wchar_t *tag_text) {
     ILanguageFactory *language_factory = NULL;
     void *language = NULL;
-    HSTRING cls;
+    HSTRING cls = make_hstring(L"Windows.Globalization.Language");
     HSTRING tag;
-    if (SUCCEEDED(hr) && *engine) return 1;
-    if (*engine) {
-        (*engine)->lpVtbl->Release(*engine);
-        *engine = NULL;
-    }
-    cls = make_hstring(L"Windows.Globalization.Language");
+    HRESULT hr;
     if (!cls) return 0;
     hr = pRoGetActivationFactory(cls, &IID_ILanguageFactory_local, (void **)&language_factory);
     pWindowsDeleteString(cls);
     if (FAILED(hr) || !language_factory) return 0;
-    tag = make_hstring(L"en-US");
+    tag = make_hstring(tag_text);
     if (tag) {
         hr = language_factory->lpVtbl->CreateLanguage(language_factory, tag, &language);
         pWindowsDeleteString(tag);
@@ -247,14 +262,70 @@ static int create_ocr_engine(IOcrEngineStatics *statics, IOcrEngine **engine) {
     }
     if (language) ((IUnknown *)language)->lpVtbl->Release((IUnknown *)language);
     language_factory->lpVtbl->Release(language_factory);
-    return SUCCEEDED(hr) && *engine;
+    return SUCCEEDED(hr) && *engine != NULL;
+}
+
+static int create_ocr_engine(IOcrEngineStatics *statics, IOcrEngine **engine) {
+    HRESULT hr;
+    *engine = NULL;
+    /* Игровой раздел «Обращения» русский. На английской Windows язык
+       профиля давал английский OCR, который не видел кириллицу, поэтому
+       сначала явно запрашиваем русский распознаватель. Если его нет,
+       сохраняем прежние варианты. Для Static ID цифры работают в любом
+       из этих языков. */
+    if (try_ocr_language(statics, engine, L"ru-RU")) return 1;
+    hr = statics->lpVtbl->TryCreateFromUserProfileLanguages(statics, engine);
+    if (SUCCEEDED(hr) && *engine) return 1;
+    if (*engine) {
+        (*engine)->lpVtbl->Release(*engine);
+        *engine = NULL;
+    }
+    return try_ocr_language(statics, engine, L"en-US");
 }
 
 int winrt_ocr_is_available(void) {
-    return load_winrt();
+    int available;
+    lock_ocr();
+    available = load_winrt();
+    unlock_ocr();
+    return available;
 }
 
-int winrt_ocr_recognize_bgra(const unsigned char *bgra, int width, int height, wchar_t *out, int out_cap) {
+static int ocr_engine_available_locked(void) {
+    HRESULT init_hr;
+    HSTRING cls = NULL;
+    IOcrEngineStatics *statics = NULL;
+    IOcrEngine *engine = NULL;
+    int initialized = 0;
+    int ok = 0;
+    if (g_engineTried) return g_engineAvailable;
+    g_engineTried = 1;
+    if (!load_winrt()) return 0;
+    init_hr = pRoInitialize(RO_INIT_MULTITHREADED);
+    if (SUCCEEDED(init_hr)) initialized = 1;
+    else if (init_hr != (HRESULT)0x80010106L) return 0;
+    cls = make_hstring(L"Windows.Media.Ocr.OcrEngine");
+    if (cls) {
+        HRESULT hr = pRoGetActivationFactory(cls, &IID_IOcrEngineStatics_local, (void **)&statics);
+        pWindowsDeleteString(cls);
+        if (SUCCEEDED(hr) && statics && create_ocr_engine(statics, &engine)) ok = 1;
+    }
+    if (engine) engine->lpVtbl->Release(engine);
+    if (statics) statics->lpVtbl->Release(statics);
+    if (initialized) pRoUninitialize();
+    g_engineAvailable = ok;
+    return ok;
+}
+
+int winrt_ocr_engine_available(void) {
+    int available;
+    lock_ocr();
+    available = ocr_engine_available_locked();
+    unlock_ocr();
+    return available;
+}
+
+static int recognize_bgra_locked(const unsigned char *bgra, int width, int height, wchar_t *out, int out_cap) {
     HRESULT hr;
     HRESULT init_hr;
     int initialized = 0;
@@ -337,5 +408,17 @@ cleanup:
     if (engine) engine->lpVtbl->Release(engine);
     if (statics) statics->lpVtbl->Release(statics);
     if (initialized) pRoUninitialize();
+    if (ok) {
+        g_engineTried = 1;
+        g_engineAvailable = 1;
+    }
     return ok;
+}
+
+int winrt_ocr_recognize_bgra(const unsigned char *bgra, int width, int height, wchar_t *out, int out_cap) {
+    int result;
+    lock_ocr();
+    result = recognize_bgra_locked(bgra, width, height, out, out_cap);
+    unlock_ocr();
+    return result;
 }

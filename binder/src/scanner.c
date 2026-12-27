@@ -24,7 +24,6 @@ static int g_overlayClassReady;
 static HFONT g_overlayFont;
 static HFONT g_overlayBigFont;
 static int g_overlayPreview;
-
 static void ensure_lock(void) {
     if (!g_scanLockReady) {
         InitializeCriticalSection(&g_scanLock);
@@ -79,7 +78,7 @@ static int get_scan_region(RECT *out) {
     return out->right - out->left >= 40 && out->bottom - out->top >= 24;
 }
 
-static int capture_image(const RECT *rc, OcrImage *image) {
+int ocr_capture_screen(const RECT *rc, OcrImage *image) {
     HDC screen = NULL, mem = NULL;
     HBITMAP dib = NULL, old = NULL;
     BITMAPINFO bi;
@@ -126,6 +125,27 @@ fail:
     if (screen) ReleaseDC(NULL, screen);
     ocr_image_free(image);
     return 0;
+}
+
+static int capture_image(const RECT *rc, OcrImage *image) {
+    int x, y;
+    if (!ocr_capture_screen(rc, image)) return 0;
+    if (g_config.scanner.shape != SCAN_SHAPE_ELLIPSE) return 1;
+    /* Овальная рамка должна влиять не только на превью, но и на OCR:
+       углы прямоугольника не дают посторонним числам попасть в результат. */
+    for (y = 0; y < image->height; y++) {
+        double ny = ((y + 0.5) / image->height) * 2.0 - 1.0;
+        for (x = 0; x < image->width; x++) {
+            double nx = ((x + 0.5) / image->width) * 2.0 - 1.0;
+            if (nx * nx + ny * ny > 1.0) {
+                unsigned char *p = image->bgra + ((size_t)y * image->width + x) * 4;
+                p[0] = p[1] = p[2] = 255;
+                p[3] = 255;
+                image->gray[(size_t)y * image->width + x] = 255;
+            }
+        }
+    }
+    return 1;
 }
 
 static int crop_image(const OcrImage *src, int x, int y, int w, int h, OcrImage *dst) {
@@ -293,18 +313,22 @@ static void paint_overlay(HWND hwnd) {
     border = CreatePen(PS_SOLID, 2, RGB(227, 38, 61));
     old_pen = SelectObject(dc, border);
     old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    Rectangle(dc, scan.left, scan.top, scan.right, scan.bottom);
-    {
-        int len = 22;
-        int x1 = scan.left, y1 = scan.top, x2 = scan.right - 1, y2 = scan.bottom - 1;
-        HPEN bright = CreatePen(PS_SOLID, 4, RGB(255, 92, 112));
-        SelectObject(dc, bright);
-        MoveToEx(dc, x1, y1 + len, NULL); LineTo(dc, x1, y1); LineTo(dc, x1 + len, y1);
-        MoveToEx(dc, x2 - len, y1, NULL); LineTo(dc, x2, y1); LineTo(dc, x2, y2 - len);
-        MoveToEx(dc, x2, y2 - len, NULL); LineTo(dc, x2, y2); LineTo(dc, x2 - len, y2);
-        MoveToEx(dc, x1 + len, y2, NULL); LineTo(dc, x1, y2); LineTo(dc, x1, y2 - len);
-        SelectObject(dc, border);
-        DeleteObject(bright);
+    if (g_config.scanner.shape == SCAN_SHAPE_ELLIPSE) {
+        Ellipse(dc, scan.left, scan.top, scan.right, scan.bottom);
+    } else {
+        Rectangle(dc, scan.left, scan.top, scan.right, scan.bottom);
+        {
+            int len = 22;
+            int x1 = scan.left, y1 = scan.top, x2 = scan.right - 1, y2 = scan.bottom - 1;
+            HPEN bright = CreatePen(PS_SOLID, 4, RGB(255, 92, 112));
+            SelectObject(dc, bright);
+            MoveToEx(dc, x1, y1 + len, NULL); LineTo(dc, x1, y1); LineTo(dc, x1 + len, y1);
+            MoveToEx(dc, x2 - len, y1, NULL); LineTo(dc, x2, y1); LineTo(dc, x2, y2 - len);
+            MoveToEx(dc, x2, y2 - len, NULL); LineTo(dc, x2, y2); LineTo(dc, x2 - len, y2);
+            MoveToEx(dc, x1 + len, y2, NULL); LineTo(dc, x1, y2); LineTo(dc, x1, y2 - len);
+            SelectObject(dc, border);
+            DeleteObject(bright);
+        }
     }
     SelectObject(dc, old_brush);
     SelectObject(dc, old_pen);
